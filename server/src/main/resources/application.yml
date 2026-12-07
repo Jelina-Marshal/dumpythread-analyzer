@@ -1,0 +1,19 @@
+server:
+  address: 127.0.0.1
+  tomcat:
+    connection-timeout: 10s
+    max-part-count: 8
+    threads:
+      max: 8
+
+spring:
+  application:
+    name: dumpythread-analyzer
+  mvc:
+    problemdetails:
+      enabled: true
+  servlet:
+    multipart:
+      max-file-size: 4MB
+      max-request-size: 17MB
+      resolve-lazily: true
