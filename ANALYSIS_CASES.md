@@ -19,3 +19,5 @@ All cases are open. Close a case when its expected behavior is verified against 
 | DTA-06 | A dump uses an unexpected extension or comes inside ZIP or GZIP | Identify the payload by content. Track archive handling separately from support for the enclosed format. |
 | DTA-07 | Input is a heap dump, native core dump, .NET dump, or an unknown format | Identify known formats where possible and report the support status. Track each diagnostic format independently. |
 | DTA-08 | A dump is truncated, redacted, or missing thread sections | Report findings supported by readable data and identify missing evidence that limits the diagnosis. |
+| DTA-09 | An upload exceeds size or part limits, has malformed multipart data, or mixes supported and unsupported files | Reject the request with a safe error. Keep filenames and input contents out of responses and logs. |
+| DTA-10 | Readers or uploaders access the service from a shared deployment | Require authentication and enforce ownership on every analysis read. Bound request rates and isolate parsing from the API process. |
