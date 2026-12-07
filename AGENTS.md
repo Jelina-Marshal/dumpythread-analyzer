@@ -14,16 +14,18 @@
 ## Progress
 
 - [x] Create the `server/` and `client/` directory skeleton. Pushed commit `5a3726c` to `origin/dev`.
-- [x] Configure Spring Boot 4.0.6 with Java 25 and Maven, and Angular 21.2 with npm. Both builds passed. Configuration is currently local and uncommitted.
-- [ ] Implement and verify the proposed server APIs.
-- [x] Add synchronous multipart upload validation and JVM dump format detection. The POST returns a validation receipt. Queued analysis and optional source uploads are pending.
+- [x] Configure Spring Boot 4.0.6 with Java 25 and Maven, and Angular 21.2 with npm. Both builds passed.
+- [x] Implement the four read APIs for a report, its threads, a thread detail, and finding-specific guidance.
+- [x] Add synchronous multipart upload validation and JVM dump format detection. The POST parses and summarizes synchronously. Background processing and optional source uploads are pending.
 - [ ] Add authentication, per-analysis ownership checks, and upload throttling and worker isolation before any shared deployment. The current upload API defaults to loopback with no login.
 - [ ] Add opt-in, per-project analysis history after the processing-only release. Store report summaries, normalized stack signatures, build versions, incident notes, and confirmed resolutions. Surface similar past incidents as context for new analyses and verify that recurring issues match across builds while distinct issues remain distinguishable. Enforce project-level access and retention. Keep raw dumps and source temporary by default. Choose PostgreSQL or MySQL based on the queries and deployment environment.
 
 ## Current upload contract
 
 - Send one to four files as repeated multipart fields named `dumps` to `POST /api/analyses`. The limits are 4 MiB per file and 17 MiB per request.
-- A successful upload returns HTTP 200 with each file's part number, detected format, and size. If any file fails validation, the whole request fails.
+- A successful upload returns HTTP 200 with an `analysisId`, report URL in the `Location` header, and each file's part number, detected format, and size. If any file fails validation or parsing, the whole request fails.
+- Results live in memory for up to 10 minutes. The server retains up to eight reports and evicts the oldest when full. Expired or evicted IDs return HTTP 404. Each dump is limited to 2,500 threads and 25,000 combined stack and lock entries.
+- The initial analyzer reports captured BLOCKED states and explicit JVM deadlock summaries. Suggestions provide guidance based on the finding. Verified source-line fixes are pending source matching.
 
 ## Proposed server APIs
 

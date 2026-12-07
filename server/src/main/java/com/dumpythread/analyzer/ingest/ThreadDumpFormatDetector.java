@@ -33,7 +33,7 @@ public class ThreadDumpFormatDetector {
                 DeserializationFeature.FAIL_ON_READING_DUP_TREE_KEY);
     }
 
-    public Format detect(byte[] input) {
+    public DetectedDump detect(byte[] input) {
         rejectUnsupportedBinaryFormats(input);
 
         String text = decodeUtf8(input);
@@ -50,20 +50,20 @@ public class ThreadDumpFormatDetector {
         }
         if (HOTSPOT_HEADER.matcher(text).find()) {
             if (HOTSPOT_THREAD.matcher(text).find()) {
-                return Format.HOTSPOT_THREAD_PRINT;
+                return new DetectedDump(Format.HOTSPOT_THREAD_PRINT, text, null);
             }
             throw invalid("The HotSpot header is present, but no thread records were found.");
         }
         if (JCMD_PLAIN_PREAMBLE.matcher(text).find()) {
             if (JCMD_PLAIN_THREAD.matcher(text).find()) {
-                return Format.JCMD_THREAD_DUMP_TEXT;
+                return new DetectedDump(Format.JCMD_THREAD_DUMP_TEXT, text, null);
             }
             throw invalid("The jcmd text header is present, but no thread records were found.");
         }
         throw unsupported("Expected HotSpot Thread.print or jcmd Thread.dump_to_file output.");
     }
 
-    private Format detectJson(String text) {
+    private DetectedDump detectJson(String text) {
         JsonNode root = readJson(text);
         if (!root.isObject() || !root.has("threadDump")) {
             throw unsupported("The JSON does not contain a jcmd thread dump.");
@@ -87,7 +87,7 @@ public class ThreadDumpFormatDetector {
         if (!foundThread) {
             throw invalid("The JSON dump contains no thread records.");
         }
-        return Format.JCMD_THREAD_DUMP_JSON;
+        return new DetectedDump(Format.JCMD_THREAD_DUMP_JSON, null, containers);
     }
 
     private JsonNode readJson(String text) {
@@ -149,6 +149,8 @@ public class ThreadDumpFormatDetector {
     private static ResponseStatusException unsupported(String detail) {
         return new ResponseStatusException(HttpStatus.UNSUPPORTED_MEDIA_TYPE, detail);
     }
+
+    public record DetectedDump(Format format, String text, JsonNode containers) {}
 
     public enum Format {
         HOTSPOT_THREAD_PRINT,

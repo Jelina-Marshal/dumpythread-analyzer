@@ -1,11 +1,17 @@
 package com.dumpythread.analyzer.api;
 
 import java.io.IOException;
+import java.net.URI;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.UUID;
 
 import com.dumpythread.analyzer.ingest.ThreadDumpFormatDetector;
-import com.dumpythread.analyzer.ingest.ThreadDumpFormatDetector.Format;
+import com.dumpythread.analyzer.analysis.AnalysisReport;
+import com.dumpythread.analyzer.analysis.AnalysisReport.DumpReceipt;
+import com.dumpythread.analyzer.analysis.AnalysisReportStore;
+import com.dumpythread.analyzer.model.DumpAnalysis;
+import com.dumpythread.analyzer.parser.ThreadDumpParser;
 import org.springframework.http.CacheControl;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -21,8 +27,14 @@ import org.springframework.web.server.ResponseStatusException;
 public class AnalysisUploadController {
     private final ThreadDumpFormatDetector detector;
 
-    public AnalysisUploadController(ThreadDumpFormatDetector detector) {
+    private final ThreadDumpParser parser;
+    private final AnalysisReportStore reports;
+
+    public AnalysisUploadController(ThreadDumpFormatDetector detector, ThreadDumpParser parser,
+                                    AnalysisReportStore reports) {
         this.detector = detector;
+        this.parser = parser;
+        this.reports = reports;
     }
 
     @PostMapping(path = AnalysisUploadConstants.PATH, consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
@@ -32,11 +44,15 @@ public class AnalysisUploadController {
         }
 
         List<MultipartFile> dumps = getValidatedDumps(request);
-        List<DumpReceipt> receipts = new ArrayList<>(dumps.size());
+        List<DumpAnalysis> snapshots = new ArrayList<>(dumps.size());
         for (int index = 0; index < dumps.size(); index++) {
-            receipts.add(inspectDump(dumps.get(index), index + 1));
+            snapshots.add(inspectDump(dumps.get(index), index + 1));
         }
-        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(new UploadReceipt(receipts));
+        AnalysisReport report = reports.save(snapshots);
+        return ResponseEntity.ok()
+                .location(URI.create(AnalysisUploadConstants.PATH + "/" + report.analysisId()))
+                .cacheControl(CacheControl.noStore())
+                .body(new UploadReceipt(report.analysisId(), report.receipts()));
     }
 
     private List<MultipartFile> getValidatedDumps(MultipartHttpServletRequest request) {
@@ -50,9 +66,9 @@ public class AnalysisUploadController {
         return dumps;
     }
 
-    private DumpReceipt inspectDump(MultipartFile dump, int part) {
+    private DumpAnalysis inspectDump(MultipartFile dump, int part) {
         try {
-            return new DumpReceipt(part, detector.detect(dump.getBytes()), dump.getSize());
+            return parser.parse(detector.detect(dump.getBytes()), part, dump.getSize());
         } catch (ResponseStatusException ex) {
             throw new ResponseStatusException(ex.getStatusCode(), "Dump " + part + ": " + ex.getReason());
         } catch (IOException ex) {
@@ -60,7 +76,5 @@ public class AnalysisUploadController {
         }
     }
 
-    public record UploadReceipt(List<DumpReceipt> dumps) {}
-
-    public record DumpReceipt(int part, Format format, long sizeBytes) {}
+    public record UploadReceipt(UUID analysisId, List<DumpReceipt> dumps) {}
 }
