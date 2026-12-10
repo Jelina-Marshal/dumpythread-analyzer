@@ -1,0 +1,96 @@
+import { HttpClient, HttpErrorResponse } from '@angular/common/http';
+import { inject, Injectable } from '@angular/core';
+
+export interface DumpReceipt {
+  part: number;
+  format: string;
+  sizeBytes: number;
+}
+
+export interface Finding {
+  findingId: string;
+  kind: string;
+  part: number;
+  threadId: string | null;
+  evidence: string;
+}
+
+interface UploadReceipt {
+  analysisId: string;
+  dumps: DumpReceipt[];
+}
+
+export interface Report extends UploadReceipt {
+  status: string;
+  expiresAt: string;
+  threadCount: number;
+  findings: Finding[];
+  limitations: string[];
+}
+
+interface ThreadSummary {
+  threadId: string;
+  part: number;
+  name: string;
+  state: string | null;
+  virtual: boolean | null;
+}
+
+export interface ThreadDetail extends ThreadSummary {
+  stack: string[];
+  locks: { kind: string; object: string }[];
+}
+
+export interface ThreadPage {
+  page: number;
+  size: number;
+  total: number;
+  items: ThreadSummary[];
+}
+
+export interface Suggestion {
+  guidance: string;
+  evidence: string;
+  limitation: string;
+}
+
+@Injectable({ providedIn: 'root' })
+export class AnalysisApi {
+  private readonly http = inject(HttpClient);
+
+  upload(files: File[]) {
+    const body = new FormData();
+    for (const file of files) body.append('dumps', file);
+    return this.http.post<UploadReceipt>('/api/analyses', body);
+  }
+
+  report(id: string) {
+    return this.http.get<Report>(this.url(id));
+  }
+
+  threads(id: string, page: number, name: string, state: string) {
+    return this.http.get<ThreadPage>(this.url(id, 'threads'), {
+      params: { page, size: 15, name, state },
+    });
+  }
+
+  thread(id: string, threadId: string) {
+    return this.http.get<ThreadDetail>(this.url(id, 'threads', threadId));
+  }
+
+  suggestion(id: string, findingId: string) {
+    return this.http.get<Suggestion>(this.url(id, 'findings', findingId, 'suggestion'));
+  }
+
+  private url(...segments: string[]) {
+    return '/api/analyses/' + segments.map(encodeURIComponent).join('/');
+  }
+}
+
+export function apiError(error: unknown, fallback: string): string {
+  if (!(error instanceof HttpErrorResponse)) return fallback;
+  if (error.status === 404) return 'This report or item is unavailable. Reports may expire or be evicted.';
+  if (error.status === 413) return 'The upload exceeds the file or request size limit.';
+  if (error.status === 0 || error.status >= 500) return 'The analysis server is unavailable. Try again shortly.';
+  return typeof error.error?.detail === 'string' ? error.error.detail : fallback;
+}

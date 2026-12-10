@@ -16,6 +16,7 @@
 - [x] Create the `server/` and `client/` directory skeleton. Pushed commit `5a3726c` to `origin/dev`.
 - [x] Configure Spring Boot 4.0.6 with Java 25 and Maven, and Angular 21.2 with npm. Both builds passed.
 - [x] Implement the four read APIs for a report, its threads, a thread detail, and finding-specific guidance.
+- [x] Build the Angular upload and report screens, including thread filters and an editable prompt per finding. Prompt generation uses the existing analysis APIs and requires no repository connection.
 - [x] Add synchronous multipart upload validation and JVM dump format detection. The POST parses and summarizes synchronously. Background processing and optional source uploads are pending.
 - [ ] Add authentication, per-analysis ownership checks, and upload throttling and worker isolation before any shared deployment. The current upload API defaults to loopback with no login.
 - [ ] Add opt-in, per-project analysis history after the processing-only release. Store report summaries, normalized stack signatures, build versions, incident notes, and confirmed resolutions. Surface similar past incidents as context for new analyses and verify that recurring issues match across builds while distinct issues remain distinguishable. Enforce project-level access and retention. Keep raw dumps and source temporary by default. Choose PostgreSQL or MySQL based on the queries and deployment environment.

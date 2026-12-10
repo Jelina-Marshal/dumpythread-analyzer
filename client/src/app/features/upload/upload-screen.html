@@ -1,0 +1,40 @@
+<section class="upload-layout">
+  <div class="intro">
+    <h1>Analyze a thread dump</h1>
+    <p>Find blocked threads, inspect stack traces, and see what to investigate next.</p>
+  </div>
+  <form class="panel upload-panel" (submit)="$event.preventDefault(); analyze()">
+    <h2>Thread dumps</h2>
+    <div class="dropzone" [class.dragging]="dragging()" (dragover)="$event.preventDefault(); dragging.set(!busy())"
+         (dragleave)="dragging.set(false)" (drop)="drop($event)">
+      <div class="upload-symbol" aria-hidden="true">⇧</div>
+      <p class="drop-title">Drag and drop your dump files here</p>
+      <button type="button" class="button secondary" (click)="picker.click()" [disabled]="busy()">Browse files</button>
+      <input #picker type="file" multiple hidden (change)="pick(picker)" />
+      <p class="muted">Up to 4 files · 4 MiB each · JVM text or JSON</p>
+    </div>
+
+    @if (files().length) {
+      <ul class="file-list">
+        @for (file of files(); track $index) {
+          <li>
+            <div><strong>{{ file.name }}</strong><span>{{ file.size / 1024 | number:'1.1-1' }} KiB</span></div>
+            <button type="button" class="text-button" [attr.aria-label]="'Remove ' + file.name"
+                    (click)="remove($index)" [disabled]="busy()">Remove</button>
+          </li>
+        }
+      </ul>
+    }
+    @if (error()) { <p class="error" role="alert">{{ error() }}</p> }
+    <div class="form-footer">
+      <span class="muted">{{ files().length }} of 4 files selected</span>
+      <button class="button primary" type="submit" [disabled]="!files().length || busy()">
+        {{ busy() ? 'Analyzing…' : 'Analyze dumps' }}
+      </button>
+    </div>
+  </form>
+  <aside class="tip">
+    <strong>Investigating an intermittent hang?</strong>
+    <p>Upload several captures from the same incident to compare thread states. Supported captures include HotSpot <code>Thread.print</code> and <code>jcmd Thread.dump_to_file</code>.</p>
+  </aside>
+</section>

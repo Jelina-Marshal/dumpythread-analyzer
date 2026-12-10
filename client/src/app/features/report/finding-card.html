@@ -1,0 +1,29 @@
+<article class="finding-card" [class.deadlock]="deadlock()">
+  <div class="finding-header">
+    <div>
+      <div class="finding-meta"><span class="pill" [class.critical]="deadlock()">{{ deadlock() ? 'JVM reported' : 'Observed' }}</span> Dump {{ finding().part }}</div>
+      <h3>{{ title() }}</h3>
+    </div>
+    <button type="button" class="button secondary" [attr.aria-expanded]="open()" (click)="togglePrompt()">
+      {{ open() ? 'Hide prompt' : 'Preview copy prompt' }}
+    </button>
+  </div>
+  <p>{{ finding().evidence }}</p>
+  @if (open()) {
+    <div class="prompt-box">
+      @if (loading()) { <p role="status">Preparing prompt…</p> }
+      @if (error()) { <p class="error" role="alert">{{ error() }}</p> }
+      @if (suggestion(); as next) {
+        <p><strong>What to do next</strong><br />{{ next.guidance }}</p>
+        <label class="field-label" [for]="'prompt-' + finding().findingId">Prompt for your coding assistant</label>
+        <p class="muted">Review and edit any internal details before copying.</p>
+        <textarea #preview [id]="'prompt-' + finding().findingId" rows="8" [value]="prompt()"
+                  (input)="prompt.set(preview.value); copyStatus.set('')"></textarea>
+        <div class="prompt-footer">
+          <button class="button primary" type="button" (click)="copy(preview)" [disabled]="!prompt().trim()">Copy prompt</button>
+          <span class="muted" role="status">{{ copyStatus() }}</span>
+        </div>
+      }
+    </div>
+  }
+</article>

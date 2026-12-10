@@ -1,0 +1,102 @@
+<section class="report-layout">
+  <div class="intro">
+    <h1>Analysis report</h1>
+    @if (report(); as data) {
+      <p>Available until {{ data.expiresAt | date:'shortTime' }} unless evicted sooner.</p>
+    }
+  </div>
+  @if (error()) {
+    <div class="panel section-panel">
+      <p class="error" role="alert">{{ error() }}</p>
+      <a class="button primary" routerLink="/">Upload new dumps</a>
+    </div>
+  } @else if (report(); as data) {
+    <dl class="stats" aria-label="Analysis summary">
+      <div><dt>Dumps analyzed</dt><dd>{{ data.dumps.length }}</dd></div>
+      <div><dt>Captured threads</dt><dd>{{ data.threadCount }}</dd></div>
+      <div><dt>Findings</dt><dd>{{ data.findings.length }}</dd></div>
+    </dl>
+
+    <section class="panel section-panel">
+      <h2>Findings</h2>
+      @for (finding of data.findings; track finding.findingId) {
+        <app-finding-card [analysisId]="data.analysisId" [finding]="finding" />
+      } @empty {
+        <p>No blocked threads or JVM-reported deadlocks were identified in these captures.</p>
+        <p class="muted">If the issue persists, capture another dump while it is happening.</p>
+      }
+    </section>
+
+    <section class="panel section-panel">
+      <h2>Threads</h2>
+      <form class="filters" (submit)="$event.preventDefault(); filter(name.value, state.value)">
+        <label>Thread name<input #name type="search" maxlength="200" placeholder="Search by name" /></label>
+        <label>State
+          <select #state><option value="">All states</option>
+            @for (option of states; track option) { <option [value]="option">{{ option }}</option> }
+          </select>
+        </label>
+        <button class="button secondary" type="submit" [disabled]="threadsBusy()">Apply filters</button>
+      </form>
+
+      @if (threadsBusy()) { <p role="status">Loading threads…</p> }
+      @if (threadsError()) {
+        <p class="error" role="alert">{{ threadsError() }}</p>
+        <button class="button secondary" type="button" (click)="loadThreads()">Retry</button>
+      }
+      @if (threads(); as page) {
+        <ul class="thread-list">
+          @for (thread of page.items; track thread.threadId) {
+            <li>
+              <button type="button" class="thread-row" [attr.aria-expanded]="activeThread() === thread.threadId"
+                      (click)="showThread(thread.threadId)">
+                <span><strong>{{ thread.name || 'Unnamed thread' }}</strong>
+                  <small>Dump {{ thread.part }}{{ thread.virtual ? ' · Virtual thread' : '' }}</small></span>
+                <span class="pill" [class.critical]="thread.state === 'BLOCKED'">{{ thread.state || 'State unavailable' }}</span>
+              </button>
+              @if (activeThread() === thread.threadId) {
+                <div class="thread-detail">
+                  @if (detailError()) { <p class="error" role="alert">{{ detailError() }}</p> }
+                  @else if (detail(); as selected) {
+                    <h3>Stack trace</h3>
+                    @if (selected.stack.length) { <pre>{{ selected.stack.join('\n') }}</pre> }
+                    @else { <p>No stack frames were captured.</p> }
+                    <h3>Locks and waits</h3>
+                    <ul class="lock-list">
+                      @for (lock of selected.locks; track $index) {
+                        <li>{{ lock.kind }} <code>{{ lock.object }}</code></li>
+                      } @empty { <li>No lock data was captured.</li> }
+                    </ul>
+                  } @else { <p role="status">Loading thread detail…</p> }
+                </div>
+              }
+            </li>
+          }
+        </ul>
+        @if (page.total) {
+          <div class="pagination">
+            <span class="muted">{{ page.page * page.size + 1 }}–{{ page.page * page.size + page.items.length }} of {{ page.total }}</span>
+            <div>
+              <button class="button secondary" type="button" [disabled]="page.page === 0" (click)="loadThreads(page.page - 1)">Previous</button>
+              <button class="button secondary" type="button" [disabled]="(page.page + 1) * page.size >= page.total" (click)="loadThreads(page.page + 1)">Next</button>
+            </div>
+          </div>
+        } @else { <p class="muted">No threads match those filters.</p> }
+      }
+    </section>
+
+    <section class="panel section-panel">
+      <h2>Capture details</h2>
+      <ul class="captures">
+        @for (dump of data.dumps; track dump.part) {
+          <li><strong>Dump {{ dump.part }}</strong><span>{{ formatLabel(dump.format) }} · {{ dump.sizeBytes / 1024 | number:'1.1-1' }} KiB</span></li>
+        }
+      </ul>
+      <details class="limits"><summary>What this report can establish</summary>
+        <ul>@for (limit of data.limitations; track limit) { <li>{{ limit }}</li> }</ul>
+      </details>
+    </section>
+  } @else {
+    <p role="status">Loading analysis report…</p>
+  }
+</section>

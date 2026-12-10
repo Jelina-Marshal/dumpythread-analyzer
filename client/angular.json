@@ -16,7 +16,10 @@
             "outputPath": "dist/dumpythread-analyzer",
             "index": "src/index.html",
             "browser": "src/main.ts",
-            "tsConfig": "tsconfig.json"
+            "tsConfig": "tsconfig.json",
+            "styles": [
+              "src/styles.css"
+            ]
           },
           "configurations": {
             "development": {
@@ -28,7 +31,8 @@
         "serve": {
           "builder": "@angular/build:dev-server",
           "options": {
-            "buildTarget": "dumpythread-analyzer:build:development"
+            "buildTarget": "dumpythread-analyzer:build:development",
+            "proxyConfig": "proxy.conf.json"
           }
         }
       }

@@ -1,9 +1,20 @@
 import { Component } from '@angular/core';
-import { RouterOutlet } from '@angular/router';
+import { RouterLink, RouterOutlet } from '@angular/router';
 
 @Component({
   selector: 'app-root',
-  imports: [RouterOutlet],
-  template: '<h1>DumpyThread Analyzer</h1><router-outlet />',
+  imports: [RouterLink, RouterOutlet],
+  template: `
+    <header class="topbar">
+      <div class="shell topbar-inner">
+        <a class="brand" routerLink="/">
+          <span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i></span>
+          DumpyThread <span>Analyzer</span>
+        </a>
+        <a class="nav-link" routerLink="/">New analysis</a>
+      </div>
+    </header>
+    <main class="shell"><router-outlet /></main>
+  `,
 })
 export class App {}
