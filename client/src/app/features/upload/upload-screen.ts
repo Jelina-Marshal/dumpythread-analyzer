@@ -4,10 +4,11 @@ import { Router } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 
 import { AnalysisApi, apiError } from '../../api/analysis-api';
+import { UploadThreadBackground } from './upload-thread-background';
 import { DUMP_EXTENSIONS, MAX_FILE_BYTES, MAX_FILE_MIB, MAX_FILES } from './upload.constants';
 
 @Component({
-  imports: [DecimalPipe],
+  imports: [DecimalPipe, UploadThreadBackground],
   templateUrl: './upload-screen.html',
 })
 export class UploadScreen {

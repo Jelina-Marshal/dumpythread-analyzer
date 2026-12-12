@@ -1,4 +1,5 @@
-<section class="upload-layout">
+<canvas [uploadThreadBackground]="uploadContent" aria-hidden="true"></canvas>
+<section #uploadContent class="upload-layout">
   <div class="intro">
     <h1>Analyze a thread dump</h1>
     <p>Find blocked threads, inspect stack traces, and see what to investigate next.</p>
