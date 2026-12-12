@@ -10,8 +10,8 @@
       <div class="upload-symbol" aria-hidden="true">⇧</div>
       <p class="drop-title">Drag and drop your dump files here</p>
       <button type="button" class="button secondary" (click)="picker.click()" [disabled]="busy()">Browse files</button>
-      <input #picker type="file" multiple hidden (change)="pick(picker)" />
-      <p class="muted">Up to 4 files · 4 MiB each · JVM text or JSON</p>
+      <input #picker type="file" [accept]="acceptedFiles" multiple hidden (change)="pick(picker)" />
+      <p class="muted">Up to {{ maxFiles }} files · {{ maxFileMib }} MiB each · JVM text or JSON</p>
     </div>
 
     @if (files().length) {
@@ -27,7 +27,7 @@
     }
     @if (error()) { <p class="error" role="alert">{{ error() }}</p> }
     <div class="form-footer">
-      <span class="muted">{{ files().length }} of 4 files selected</span>
+      <span class="muted">{{ files().length }} of {{ maxFiles }} files selected</span>
       <button class="button primary" type="submit" [disabled]="!files().length || busy()">
         {{ busy() ? 'Analyzing…' : 'Analyze dumps' }}
       </button>
