@@ -74,6 +74,10 @@ export class ReportScreen implements OnInit {
     popup.showModal();
   }
 
+  pageCount(page: ThreadPage): number {
+    return Math.ceil(page.total / page.size);
+  }
+
   toggleState(state: string, checked: boolean) {
     this.draftStates.update(states => checked ? [...states, state] : states.filter(value => value !== state));
   }

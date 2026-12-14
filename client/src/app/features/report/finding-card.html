@@ -4,8 +4,8 @@
       <div class="finding-meta"><span class="pill" [class.critical]="deadlock()">{{ deadlock() ? 'JVM reported' : 'Observed' }}</span> Dump {{ finding().part }}</div>
       <h3>{{ title() }}</h3>
     </div>
-    <button type="button" class="button secondary" [attr.aria-expanded]="open()" (click)="togglePrompt()">
-      {{ open() ? 'Hide prompt' : 'Preview copy prompt' }}
+    <button type="button" class="button prompt-preview" [attr.aria-expanded]="open()" (click)="togglePrompt()">
+      {{ open() ? 'Hide prompt' : 'Preview prompt' }}
     </button>
   </div>
   <p>{{ finding().evidence }}</p>

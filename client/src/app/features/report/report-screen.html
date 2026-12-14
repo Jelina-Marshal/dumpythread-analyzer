@@ -49,7 +49,7 @@
       </div>
 
       <dialog #stateFilter class="state-filter" aria-labelledby="state-filter-title">
-        <h3 id="state-filter-title">Filter by state</h3>
+        <h3 id="state-filter-title" tabindex="-1" autofocus>Filter by state</h3>
         <div class="state-options">
           @for (option of states; track option) {
             <label>
@@ -77,6 +77,7 @@
             <li>
               <button type="button" class="thread-row" [attr.aria-expanded]="activeThread() === thread.threadId"
                       (click)="showThread(thread.threadId)">
+                <span class="disclosure-marker" aria-hidden="true"></span>
                 <span><strong>{{ thread.name || 'Unnamed thread' }}</strong>
                   <small>Dump {{ thread.part }}{{ thread.virtual ? ' · Virtual thread' : '' }}</small></span>
                 <span class="pill" [class.critical]="thread.state === 'BLOCKED'">{{ thread.state || 'State unavailable' }}</span>
@@ -101,12 +102,15 @@
           }
         </ul>
         @if (page.total) {
+          @let totalPages = pageCount(page);
           <div class="pagination">
-            <span class="muted">{{ page.page * page.size + 1 }}–{{ page.page * page.size + page.items.length }} of {{ page.total }}</span>
-            <div>
-              <button class="button secondary" type="button" [disabled]="page.page === 0" (click)="loadThreads(page.page - 1)">Previous</button>
-              <button class="button secondary" type="button" [disabled]="(page.page + 1) * page.size >= page.total" (click)="loadThreads(page.page + 1)">Next</button>
-            </div>
+            <span class="muted">Page {{ page.page + 1 }} of {{ totalPages }}</span>
+            @if (totalPages > 1) {
+              <div>
+                <button class="button secondary" type="button" [disabled]="page.page === 0" (click)="loadThreads(page.page - 1)">Previous</button>
+                <button class="button secondary" type="button" [disabled]="page.page + 1 >= totalPages" (click)="loadThreads(page.page + 1)">Next</button>
+              </div>
+            }
           </div>
         } @else { <p class="muted">No threads match those filters.</p> }
       }
@@ -119,7 +123,8 @@
           <li><strong>Dump {{ dump.part }}</strong><span>{{ formatLabel(dump.format) }} · {{ dump.sizeBytes / 1024 | number:'1.1-1' }} KiB</span></li>
         }
       </ul>
-      <details class="limits"><summary>What this report can establish</summary>
+      <details class="limits">
+        <summary><span class="disclosure-marker" aria-hidden="true"></span>What this report can establish</summary>
         <ul>@for (limit of data.limitations; track limit) { <li>{{ limit }}</li> }</ul>
       </details>
     </section>
