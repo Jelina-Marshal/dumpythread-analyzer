@@ -1,10 +1,10 @@
-<canvas [uploadThreadBackground]="uploadContent" aria-hidden="true"></canvas>
-<section #uploadContent class="upload-layout">
+<canvas [uploadThreadBackground]="uploadPanel" aria-hidden="true"></canvas>
+<section class="upload-layout">
   <div class="intro">
     <h1>Analyze a thread dump</h1>
     <p>Find blocked threads, inspect stack traces, and see what to investigate next.</p>
   </div>
-  <form class="panel upload-panel" (submit)="$event.preventDefault(); analyze()">
+  <form #uploadPanel class="panel upload-panel" (submit)="$event.preventDefault(); analyze()">
     <h2>Thread dumps</h2>
     <div class="dropzone" [class.dragging]="dragging()" (dragover)="$event.preventDefault(); dragging.set(!busy())"
          (dragleave)="dragging.set(false)" (drop)="drop($event)">

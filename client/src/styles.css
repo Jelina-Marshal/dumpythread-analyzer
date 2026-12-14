@@ -44,6 +44,7 @@ code { font-size: .9em; overflow-wrap: anywhere; }
 .upload-layout .intro { text-align: center; }
 .panel { min-width: 0; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); box-shadow: 0 5px 14px #142b4510; }
 .upload-panel, .section-panel { padding: clamp(16px, 4vw, 26px); }
+.upload-panel { margin-inline: clamp(8px, 4vw, 72px); }
 .upload-panel h2, .section-panel h2 { margin-bottom: 16px; }
 .section-panel > p + p { margin-top: 5px; }
 

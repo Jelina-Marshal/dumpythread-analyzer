@@ -95,10 +95,18 @@ class ThreadBackground {
     this.context.setTransform(scale, 0, 0, scale, 0, 0);
     this.context.lineCap = 'round';
 
-    const fadeWidth = Math.max(32, (this.width - this.content.offsetWidth) / 2);
-    const fade = fadeWidth / this.width;
+    this.strands = [
+      ...this.edgeStrands(this.width, this.height),
+      ...this.edgeStrands(this.height, this.width, true),
+    ];
+    this.draw();
+  };
+
+  private edgeStrands(depth: number, span: number, horizontal = false): Strand[] {
+    const reach = Math.min(depth * 0.46, horizontal ? 240 : 180);
+    const fade = reach / depth;
     const strokes = THREAD_COLORS.map(color => {
-      const gradient = this.context.createLinearGradient(0, 0, this.width, 0);
+      const gradient = this.context.createLinearGradient(0, 0, horizontal ? 0 : depth, horizontal ? depth : 0);
       gradient.addColorStop(0, `${color}c0`);
       gradient.addColorStop(fade * 0.45, `${color}90`);
       gradient.addColorStop(fade, `${color}00`);
@@ -107,9 +115,8 @@ class ThreadBackground {
       gradient.addColorStop(1, `${color}c0`);
       return gradient;
     });
-    this.strands = createStrands(this.width, this.height, fadeWidth, strokes);
-    this.draw();
-  };
+    return createStrands(depth, span, reach, strokes, horizontal);
+  }
 
   private readonly trackPointer = (event: PointerEvent) => {
     if (!this.motion.matches || event.pointerType !== 'mouse') return;
@@ -193,18 +200,20 @@ class ThreadBackground {
   }
 }
 
-function createStrands(width: number, height: number, gutter: number, strokes: CanvasGradient[]): Strand[] {
+function createStrands(
+  depth: number, span: number, gutter: number, strokes: CanvasGradient[], horizontal: boolean,
+): Strand[] {
   // Reuse the same strand shapes when resizing the viewport.
-  let seed = 5279;
+  let seed = horizontal ? 1583 : 5279;
   const random = () => {
     seed = (Math.imul(1664525, seed) + 1013904223) >>> 0;
     return seed / 4294967296;
   };
   const count = Math.min(52, 14 + Math.round(gutter / 7));
 
-  return [0, width].flatMap((edge, side) => Array.from({ length: count }, (_, index) => {
-    const start = (random() - 0.45) * height;
-    const length = (0.58 + random() * 0.9) * height;
+  return [0, depth].flatMap((edge, side) => Array.from({ length: count }, (_, index) => {
+    const start = (random() - 0.45) * span;
+    const length = (0.58 + random() * 0.9) * span;
     const baseline = (random() * 1.02 - 0.12) * gutter;
     const sweep = gutter * (0.15 + random() * 0.47);
     const tilt = (random() - 0.5) * gutter;
@@ -215,14 +224,16 @@ function createStrands(width: number, height: number, gutter: number, strokes: C
     const points = Array.from({ length: samples + 1 }, (_, index) => {
       const t = index / samples;
       const angle = t * waves * Math.PI * 2 + phase;
-      const x = baseline + tilt * (t - 0.5) + sweep * (Math.sin(angle) + 0.2 * Math.sin(angle * 2.3));
-      return { x: edge === 0 ? x : width - x, y: start + length * t, offsetX: 0, offsetY: 0 };
+      const offset = baseline + tilt * (t - 0.5) + sweep * (Math.sin(angle) + 0.2 * Math.sin(angle * 2.3));
+      const across = edge === 0 ? offset : depth - offset;
+      const along = start + length * t;
+      return { x: horizontal ? along : across, y: horizontal ? across : along, offsetX: 0, offsetY: 0 };
     });
 
     return {
       points,
       stroke: strokes[(index + side) % strokes.length],
-      opacity: 0.42 + random() * 0.38,
+      opacity: (0.42 + random() * 0.38) * (horizontal ? 0.55 : 1),
       width: 0.65 + random() * 0.65,
     };
   }));
