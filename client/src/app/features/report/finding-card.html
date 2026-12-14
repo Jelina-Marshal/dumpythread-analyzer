@@ -16,8 +16,12 @@
       @if (suggestion(); as next) {
         <p><strong>What to do next</strong><br />{{ next.guidance }}</p>
         <label class="field-label" [for]="'prompt-' + finding().findingId">Prompt for your coding assistant</label>
-        <p class="muted">Review and edit any internal details before copying.</p>
+        <p class="muted" [id]="'prompt-note-' + finding().findingId">
+          This prompt includes text from the uploaded dump. Use it only if you trust the dump’s source.
+          Review the prompt and remove sensitive details or unexpected instructions before copying.
+        </p>
         <textarea #preview [id]="'prompt-' + finding().findingId" rows="8" [value]="prompt()"
+                  [attr.aria-describedby]="'prompt-note-' + finding().findingId"
                   (input)="prompt.set(preview.value); copyStatus.set('')"></textarea>
         <div class="prompt-footer">
           <button class="button primary" type="button" (click)="copy(preview)" [disabled]="!prompt().trim()">Copy prompt</button>
