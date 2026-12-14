@@ -1,0 +1,153 @@
+import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { once } from 'node:events';
+import { setTimeout as delay } from 'node:timers/promises';
+
+const base = process.env.DTA_TEST_URL ?? 'http://127.0.0.1:4200';
+const browserPath = process.env.DTA_TEST_BROWSER;
+assert(browserPath, 'Set DTA_TEST_BROWSER to a Chromium-based browser executable.');
+const header = 'Full thread dump OpenJDK 64-Bit Server VM (synthetic test sample):';
+const blockedThread = `"blocked-worker" #1 prio=5
+   java.lang.Thread.State: BLOCKED (on object monitor)
+        at example.Worker.run(Worker.java:12)
+        - waiting to lock <0x42> (a java.lang.Object)`;
+const runnableThread = id => `"worker-${id}" #${id} prio=5
+   java.lang.Thread.State: RUNNABLE
+        at example.Worker.run(Worker.java:20)`;
+const profile = await mkdtemp(join(tmpdir(), 'dta-layout-'));
+const browser = spawn(browserPath, [
+  '--headless', '--no-first-run', '--disable-background-networking', '--remote-debugging-port=0',
+  '--user-data-dir=' + profile, 'about:blank',
+], { stdio: 'ignore' });
+let ws;
+try {
+  await once(browser, 'spawn');
+  let port;
+  for (let tries = 0; tries < 100 && !port; tries++) {
+    const file = await readFile(join(profile, 'DevToolsActivePort'), 'utf8').catch(() => '');
+    port = file.split('\n')[0];
+    if (!port) await delay(100);
+  }
+  assert(port, 'Browser did not open a debugging port.');
+  const pages = await fetch('http://127.0.0.1:' + port + '/json/list').then(r => r.json());
+  ws = new WebSocket(pages.find(page => page.type === 'page').webSocketDebuggerUrl);
+  await once(ws, 'open');
+  let id = 0;
+  const cdp = (method, params = {}) => new Promise((resolve, reject) => {
+    const requestId = ++id;
+    function listener(event) {
+      const result = JSON.parse(event.data);
+      if (result.id !== requestId) return;
+      ws.removeEventListener('message', listener);
+      if (result.error) reject(new Error(result.error.message));
+      else resolve(result.result);
+    }
+    ws.addEventListener('message', listener);
+    ws.send(JSON.stringify({ id: requestId, method, params }));
+  });
+  const evaluate = async expression => {
+    const result = await cdp('Runtime.evaluate', { expression, returnByValue: true });
+    if (result.exceptionDetails) throw new Error(JSON.stringify(result.exceptionDetails));
+    return result.result.value;
+  };
+  const form = new FormData();
+  form.append('dumps', new Blob([[header, blockedThread, runnableThread(2)].join('\n\n')]), 'dump1.txt');
+  const upload = await fetch(base + '/api/analyses', { method: 'POST', body: form });
+  if (!upload.ok) throw new Error('Upload failed: ' + upload.status + ' ' + await upload.text());
+  const { analysisId } = await upload.json();
+  const results = [];
+  const until = async expression => {
+    for (let i = 0; i < 80; i++) {
+      if (await evaluate(expression)) return;
+      await delay(50);
+    }
+    throw new Error(expression);
+  };
+  for (const [page, path, selector] of [
+    ['Upload', '/', '.upload-panel'],
+    ['Report', '/reports/' + analysisId, '.thread-row'],
+  ]) {
+    await cdp('Page.navigate', { url: base + path });
+    for (let tries = 0; tries < 100; tries++) {
+      if (await evaluate('location.href === ' + JSON.stringify(base + path) + ' && !!document.querySelector(' + JSON.stringify(selector) + ')')) break;
+      if (tries === 99) throw new Error(page + ' did not render');
+      await delay(100);
+    }
+    let closed;
+    if (page === 'Upload') {
+      for (const width of [1440, 720]) {
+        await cdp('Emulation.setDeviceMetricsOverride', { width, height: 900, deviceScaleFactor: 1, mobile: false });
+        assert(await evaluate(`(() => {
+          const panel = document.querySelector('.upload-panel').getBoundingClientRect();
+          const tip = document.querySelector('.tip').getBoundingClientRect();
+          return panel.left === tip.left && panel.right === tip.right && panel.bottom < tip.top;
+        })()`), 'Upload tip alignment');
+      }
+    }
+    if (page === 'Report') {
+      assert(await evaluate(`document.querySelector('.pagination').innerText.trim() === 'Page 1 of 1' && !document.querySelector('.pagination button')`), 'Single-page label and controls');
+      for (let i = 0; i < 2; i++) {
+        await evaluate(`document.querySelector('[aria-haspopup="dialog"]').click()`);
+        assert(await evaluate(`document.activeElement.id === 'state-filter-title' && getComputedStyle(document.activeElement).outlineStyle === 'none'`), 'Dialog initial focus');
+        await cdp('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Tab' });
+        await cdp('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Tab' });
+        assert(await evaluate(`document.activeElement.matches('input[type=checkbox]') && getComputedStyle(document.activeElement).outlineStyle !== 'none'`), 'Keyboard focus ring');
+        await evaluate(`document.querySelector('dialog').close()`);
+      }
+      assert(await evaluate(`getComputedStyle(document.querySelector('.thread-row .disclosure-marker')).borderLeftWidth
+        === getComputedStyle(document.querySelector('.limits .disclosure-marker')).borderLeftWidth`), 'Consistent disclosure markers');
+      closed = await evaluate(`getComputedStyle(document.querySelector('.thread-row .disclosure-marker')).transform`);
+      await evaluate(`document.querySelector('.prompt-preview').click()`);
+      await until(`!!document.querySelector('.prompt-box textarea')`);
+      await evaluate(`document.querySelector('.prompt-preview').click()`);
+      await evaluate('document.querySelector(".thread-row").click()');
+      for (let tries = 0; tries < 100; tries++) {
+        if (await evaluate('!!document.querySelector(".thread-detail pre")')) break;
+        if (tries === 99) throw new Error('Expanded thread detail did not render');
+        await delay(100);
+      }
+    }
+    if (page === 'Report') {
+      assert(await evaluate(`document.querySelector('.thread-row').getAttribute('aria-expanded') === 'true' && getComputedStyle(document.querySelector('.thread-row .disclosure-marker')).transform !== ${JSON.stringify(closed)}`), 'Chevron opens');
+    }
+    for (const [width, height] of [[1920,1080],[1440,900],[960,1080],[720,900],[520,800],[390,844],[320,640],[280,640]]) {
+      await cdp('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
+      const layout = await evaluate(`(() => {
+        const mark = document.querySelector('.brand-mark').getBoundingClientRect();
+        const shell = document.querySelector('.topbar-inner');
+        const viewport = document.documentElement.clientWidth;
+        return {
+          viewport, iconLeft: Math.round(mark.left * 10) / 10,
+          gutter: parseFloat(getComputedStyle(shell).paddingLeft),
+          overflow: Math.max(document.documentElement.scrollWidth, document.body.scrollWidth) - viewport,
+        };
+      })()`);
+      results.push({ page, width, height, ...layout });
+    }
+  }
+  const many = new FormData();
+  const manyThreads = Array.from({ length: 16 }, (_, index) => runnableThread(index + 1));
+  many.append('dumps', new Blob([[header, ...manyThreads].join('\n\n')]), 'many.txt');
+  const response = await fetch(base + '/api/analyses', { method: 'POST', body: many });
+  assert(response.ok, 'Multi-page sample uploaded');
+  const multiPath = base + '/reports/' + (await response.json()).analysisId;
+  await cdp('Page.navigate', { url: multiPath });
+  await until(`document.querySelector('.pagination span')?.textContent.trim() === 'Page 1 of 2'`);
+  await evaluate(`document.querySelector('.pagination button:last-child').click()`);
+  await until(`document.querySelector('.pagination span')?.textContent.trim() === 'Page 2 of 2' && document.querySelector('.pagination button:last-child').disabled`);
+  console.log('Passed dialog focus and keyboard indicator, thread chevron, prompt preview, pagination and tip alignment checks.');
+  console.table(results);
+  if (results.some(({ width, viewport, iconLeft, gutter, overflow }) =>
+    width !== viewport || Math.abs(iconLeft - gutter) > .1 || overflow !== 0)) process.exitCode = 1;
+} finally {
+  ws?.close();
+  if (browser.pid && browser.exitCode === null && browser.signalCode === null) {
+    const stopped = once(browser, 'exit');
+    browser.kill();
+    await stopped;
+  }
+  await rm(profile, { recursive: true, force: true });
+}
