@@ -18,6 +18,7 @@ export interface Finding {
 interface UploadReceipt {
   analysisId: string;
   dumps: DumpReceipt[];
+  duplicatesSkipped: number;
 }
 
 export interface Report extends UploadReceipt {

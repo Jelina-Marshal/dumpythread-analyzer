@@ -3,6 +3,7 @@ package com.dumpythread.analyzer.api;
 import java.io.IOException;
 import java.net.URI;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.UUID;
 
@@ -44,15 +45,12 @@ public class AnalysisUploadController {
         }
 
         List<MultipartFile> dumps = getValidatedDumps(request);
-        List<DumpAnalysis> snapshots = new ArrayList<>(dumps.size());
-        for (int index = 0; index < dumps.size(); index++) {
-            snapshots.add(inspectDump(dumps.get(index), index + 1));
-        }
-        AnalysisReport report = reports.save(snapshots);
+        List<DumpAnalysis> snapshots = inspectUniqueDumps(dumps);
+        AnalysisReport report = reports.save(snapshots, dumps.size() - snapshots.size());
         return ResponseEntity.ok()
                 .location(URI.create(AnalysisUploadConstants.PATH + "/" + report.analysisId()))
                 .cacheControl(CacheControl.noStore())
-                .body(new UploadReceipt(report.analysisId(), report.receipts()));
+                .body(new UploadReceipt(report.analysisId(), report.receipts(), report.duplicatesSkipped()));
     }
 
     private List<MultipartFile> getValidatedDumps(MultipartHttpServletRequest request) {
@@ -66,15 +64,35 @@ public class AnalysisUploadController {
         return dumps;
     }
 
-    private DumpAnalysis inspectDump(MultipartFile dump, int part) {
+    private List<DumpAnalysis> inspectUniqueDumps(List<MultipartFile> dumps) {
+        List<byte[]> seen = new ArrayList<>(dumps.size());
+        List<DumpAnalysis> snapshots = new ArrayList<>(dumps.size());
+        for (int index = 0; index < dumps.size(); index++) {
+            byte[] bytes = readDump(dumps.get(index));
+            if (seen.stream().anyMatch(previous -> Arrays.equals(previous, bytes))) {
+                continue;
+            }
+            snapshots.add(inspectDump(bytes, index + 1));
+            seen.add(bytes);
+        }
+        return snapshots;
+    }
+
+    private DumpAnalysis inspectDump(byte[] bytes, int part) {
         try {
-            return parser.parse(detector.detect(dump.getBytes()), part, dump.getSize());
+            return parser.parse(detector.detect(bytes), part, bytes.length);
         } catch (ResponseStatusException ex) {
             throw new ResponseStatusException(ex.getStatusCode(), "Dump " + part + ": " + ex.getReason());
+        }
+    }
+
+    private byte[] readDump(MultipartFile dump) {
+        try {
+            return dump.getBytes();
         } catch (IOException ex) {
             throw new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR, "Could not read the upload.");
         }
     }
 
-    public record UploadReceipt(UUID analysisId, List<DumpReceipt> dumps) {}
+    public record UploadReceipt(UUID analysisId, List<DumpReceipt> dumps, int duplicatesSkipped) {}
 }

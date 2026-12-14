@@ -26,6 +26,7 @@
 
 - Send one to four files as repeated multipart fields named `dumps` to `POST /api/analyses`. The limits are 4 MiB per file and 17 MiB per request.
 - A successful upload returns HTTP 200 with an `analysisId`, report URL in the `Location` header, and each file's part number, detected format, and size. If any file fails validation or parsing, the whole request fails.
+- Within one upload, byte-for-byte duplicates are skipped after the first occurrence. Receipts retain the original part numbers, and both the upload receipt and report summary include `duplicatesSkipped`. A new upload can analyze the same file again.
 - Results live in memory for up to 10 minutes. The server retains up to eight reports and evicts the oldest when full. Expired or evicted IDs return HTTP 404. Each dump is limited to 2,500 threads and 25,000 combined stack and lock entries.
 - The initial analyzer reports captured BLOCKED states and explicit JVM deadlock summaries. Suggestions provide guidance based on the finding. Verified source-line fixes are pending source matching.
 

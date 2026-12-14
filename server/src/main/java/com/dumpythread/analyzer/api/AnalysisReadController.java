@@ -43,7 +43,7 @@ public class AnalysisReadController {
                 "A BLOCKED state describes the capture instant. It does not establish duration or root cause.",
                 "Deadlock findings require an explicit JVM deadlock summary in this release.");
         return privateResponse(new ReportSummary(analysisId, "COMPLETE", report.expiresAt(), report.receipts(),
-                (int) threadsIn(report).count(), report.findings(), limitations));
+                (int) threadsIn(report).count(), report.findings(), limitations, report.duplicatesSkipped()));
     }
 
     @GetMapping("/threads")
@@ -101,7 +101,8 @@ public class AnalysisReadController {
     }
 
     public record ReportSummary(UUID analysisId, String status, Instant expiresAt, List<DumpReceipt> dumps,
-                                int threadCount, List<Finding> findings, List<String> limitations) {}
+                                int threadCount, List<Finding> findings, List<String> limitations,
+                                int duplicatesSkipped) {}
 
     public record ThreadPage(int page, int size, int total, List<ThreadSummary> items) {}
 

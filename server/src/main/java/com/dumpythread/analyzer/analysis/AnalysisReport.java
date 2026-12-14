@@ -10,8 +10,8 @@ import com.dumpythread.analyzer.model.DumpAnalysis;
 import com.dumpythread.analyzer.model.DumpAnalysis.ThreadDetails;
 
 public record AnalysisReport(UUID analysisId, Instant expiresAt, List<DumpAnalysis> dumps,
-                             List<Finding> findings) {
-    public static AnalysisReport create(UUID id, Instant expiresAt, List<DumpAnalysis> dumps) {
+                             List<Finding> findings, int duplicatesSkipped) {
+    public static AnalysisReport create(UUID id, Instant expiresAt, List<DumpAnalysis> dumps, int duplicatesSkipped) {
         List<Finding> findings = new ArrayList<>();
         for (DumpAnalysis dump : dumps) {
             if (dump.deadlockSummary() != null) {
@@ -25,7 +25,7 @@ public record AnalysisReport(UUID analysisId, Instant expiresAt, List<DumpAnalys
                 }
             }
         }
-        return new AnalysisReport(id, expiresAt, List.copyOf(dumps), List.copyOf(findings));
+        return new AnalysisReport(id, expiresAt, List.copyOf(dumps), List.copyOf(findings), duplicatesSkipped);
     }
 
     public List<DumpReceipt> receipts() {

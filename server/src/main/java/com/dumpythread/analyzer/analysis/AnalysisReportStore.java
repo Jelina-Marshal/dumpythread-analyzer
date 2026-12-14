@@ -20,9 +20,9 @@ public class AnalysisReportStore {
 
     private final Map<UUID, AnalysisReport> reports = new LinkedHashMap<>();
 
-    public AnalysisReport save(List<DumpAnalysis> dumps) {
+    public AnalysisReport save(List<DumpAnalysis> dumps, int duplicatesSkipped) {
         Instant now = Instant.now();
-        AnalysisReport report = AnalysisReport.create(UUID.randomUUID(), now.plus(RETENTION), dumps);
+        AnalysisReport report = AnalysisReport.create(UUID.randomUUID(), now.plus(RETENTION), dumps, duplicatesSkipped);
         put(report, now);
         return report;
     }

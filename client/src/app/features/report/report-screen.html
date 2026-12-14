@@ -16,6 +16,9 @@
       <div><dt>Captured threads</dt><dd>{{ data.threadCount }}</dd></div>
       <div><dt>Findings</dt><dd>{{ data.findings.length }}</dd></div>
     </dl>
+    @if (data.duplicatesSkipped > 0) {
+      <p class="muted">Skipped {{ data.duplicatesSkipped }} duplicate {{ data.duplicatesSkipped === 1 ? 'dump' : 'dumps' }} in this upload.</p>
+    }
 
     <section class="panel section-panel">
       <h2>Findings</h2>
