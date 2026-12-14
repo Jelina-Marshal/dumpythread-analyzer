@@ -1,0 +1,142 @@
+package com.dumpythread.analyzer.api;
+
+import java.nio.charset.StandardCharsets;
+
+import com.dumpythread.analyzer.analysis.AnalysisReportStore;
+import com.dumpythread.analyzer.ingest.ThreadDumpFormatDetector;
+import com.dumpythread.analyzer.parser.ThreadDumpParser;
+import com.dumpythread.analyzer.recommendations.FindingSuggestionService;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.mock.web.MockMultipartFile;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+import tools.jackson.databind.json.JsonMapper;
+
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+class AnalysisControllersTest {
+    private static final String PATH = "/api/analyses";
+    private static final String DUMP_HEADER = "Full thread dump OpenJDK 64-Bit Server VM (test capture):\n\n";
+    private static final String THREADS = DUMP_HEADER + """
+            "worker-blocked" #21 prio=5
+               java.lang.Thread.State: BLOCKED (on object monitor)
+                    at example.Worker.run(Worker.java:12)
+
+            "worker-runnable" #22 prio=5
+               java.lang.Thread.State: RUNNABLE
+
+            "worker-waiting" #23 prio=5
+               java.lang.Thread.State: WAITING (parking)
+
+            "scheduler" #24 prio=5
+               java.lang.Thread.State: RUNNABLE
+            """;
+
+    private MockMvc mvc;
+
+    @BeforeEach
+    void setUp() {
+        AnalysisReportStore reports = new AnalysisReportStore();
+        mvc = MockMvcBuilders.standaloneSetup(
+                new AnalysisUploadController(new ThreadDumpFormatDetector(JsonMapper.builder().build()),
+                        new ThreadDumpParser(), reports),
+                new AnalysisReadController(reports, new FindingSuggestionService()))
+                .build();
+    }
+
+    @Test
+    void skipsIdenticalBytesWithinOneUploadAndKeepsOriginalPartNumbers() throws Exception {
+        String location = mvc.perform(multipart(PATH)
+                        .file(dump("capture.txt", THREADS))
+                        .file(dump("copy.txt", THREADS))
+                        .file(dump("capture.txt", THREADS + "\n")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.duplicatesSkipped").value(1))
+                .andExpect(jsonPath("$.dumps.length()").value(2))
+                .andExpect(jsonPath("$.dumps[0].part").value(1))
+                .andExpect(jsonPath("$.dumps[1].part").value(3))
+                .andReturn().getResponse().getHeader("Location");
+
+        mvc.perform(get(location))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.duplicatesSkipped").value(1))
+                .andExpect(jsonPath("$.threadCount").value(8))
+                .andExpect(jsonPath("$.findings.length()").value(2))
+                .andExpect(jsonPath("$.findings[1].findingId").value("blocked-3-1"));
+    }
+
+    @Test
+    void allowsTheSameDumpInSeparateAnalyses() throws Exception {
+        assertNotEquals(upload(THREADS), upload(THREADS));
+    }
+
+    @Test
+    void filtersByNameAndAnySelectedStateBeforePaginating() throws Exception {
+        String path = upload(THREADS) + "/threads";
+
+        mvc.perform(get(path).param("size", "1").param("name", " WORKER ")
+                        .param("state", "blocked, RUNNABLE").param("page", "1"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.page").value(1))
+                .andExpect(jsonPath("$.size").value(1))
+                .andExpect(jsonPath("$.total").value(2))
+                .andExpect(jsonPath("$.items.length()").value(1))
+                .andExpect(jsonPath("$.items[0].name").value("worker-runnable"));
+    }
+
+    @Test
+    void returnsAnEmptyPageWhenNoThreadsMatchOrThePageIsPastTheEnd() throws Exception {
+        String path = upload(THREADS) + "/threads";
+
+        mvc.perform(get(path).param("name", "missing"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.total").value(0))
+                .andExpect(jsonPath("$.items").isEmpty());
+
+        mvc.perform(get(path).param("size", "2").param("page", "2"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.total").value(4))
+                .andExpect(jsonPath("$.items").isEmpty());
+    }
+
+    @Test
+    void rejectsInvalidPagination() throws Exception {
+        String path = upload(THREADS) + "/threads";
+
+        mvc.perform(get(path).param("page", "-1")).andExpect(status().isBadRequest());
+        mvc.perform(get(path).param("size", "0")).andExpect(status().isBadRequest());
+        mvc.perform(get(path).param("size", "101")).andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void returnsACompleteReportForAValidDumpWithNoFindings() throws Exception {
+        String location = upload(DUMP_HEADER + """
+                "worker" #21 prio=5
+                   java.lang.Thread.State: RUNNABLE
+                """);
+
+        mvc.perform(get(location))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("COMPLETE"))
+                .andExpect(jsonPath("$.threadCount").value(1))
+                .andExpect(jsonPath("$.findings").isEmpty());
+    }
+
+    private String upload(String contents) throws Exception {
+        return mvc.perform(multipart(PATH).file(dump("capture.txt", contents)))
+                .andExpect(status().isOk())
+                .andExpect(header().exists("Location"))
+                .andExpect(jsonPath("$.duplicatesSkipped").value(0))
+                .andReturn().getResponse().getHeader("Location");
+    }
+
+    private static MockMultipartFile dump(String filename, String contents) {
+        return new MockMultipartFile("dumps", filename, "text/plain", contents.getBytes(StandardCharsets.UTF_8));
+    }
+}
