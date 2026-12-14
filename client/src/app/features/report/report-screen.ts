@@ -1,7 +1,8 @@
 import { DatePipe, DecimalPipe } from '@angular/common';
 import { Component, inject, OnInit, signal } from '@angular/core';
 import { ActivatedRoute, RouterLink } from '@angular/router';
-import { firstValueFrom } from 'rxjs';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { catchError, firstValueFrom, map, of, Subject, switchMap, timer } from 'rxjs';
 
 import { AnalysisApi, apiError, Report, ThreadDetail, ThreadPage } from '../../api/analysis-api';
 import { FindingCard } from './finding-card';
@@ -29,36 +30,66 @@ export class ReportScreen implements OnInit {
   readonly detail = signal<ThreadDetail | null>(null);
   readonly detailError = signal('');
   readonly states = ['BLOCKED', 'RUNNABLE', 'WAITING', 'TIMED_WAITING', 'NEW', 'TERMINATED'];
-  private filters = { name: '', state: '' };
+  readonly selectedStates = signal<string[]>([]);
+  readonly draftStates = signal<string[]>([]);
+  private name = '';
+  private readonly threadRequests = new Subject<{ page: number; delay: number }>();
   private detailRequest = 0;
+
+  constructor() {
+    this.threadRequests.pipe(
+      switchMap(({ page, delay }) => {
+        const name = this.name;
+        const states = this.selectedStates();
+        return (delay ? timer(delay) : of(0)).pipe(
+          switchMap(() => this.api.threads(this.id, page, name, states)),
+          map(threads => ({ threads, error: '' })),
+          catchError(error => of({ threads: null, error: apiError(error, 'The thread list could not be loaded.') })),
+        );
+      }),
+      takeUntilDestroyed(),
+    ).subscribe(({ threads, error }) => {
+      this.threads.set(threads);
+      this.threadsError.set(error);
+      this.threadsBusy.set(false);
+    });
+  }
 
   async ngOnInit() {
     try {
       this.report.set(await firstValueFrom(this.api.report(this.id)));
-      await this.loadThreads();
+      this.loadThreads();
     } catch (error) {
       this.error.set(apiError(error, 'The analysis report could not be loaded.'));
     }
   }
 
-  filter(name: string, state: string) {
-    this.filters = { name, state };
-    void this.loadThreads();
+  search(name: string) {
+    this.name = name;
+    this.loadThreads(0, 200);
   }
 
-  async loadThreads(page = 0) {
-    if (this.threadsBusy()) return;
+  openStateFilter(popup: HTMLDialogElement) {
+    this.draftStates.set(this.selectedStates());
+    popup.showModal();
+  }
+
+  toggleState(state: string, checked: boolean) {
+    this.draftStates.update(states => checked ? [...states, state] : states.filter(value => value !== state));
+  }
+
+  applyStates(states: string[], popup: HTMLDialogElement) {
+    this.selectedStates.set(states);
+    popup.close();
+    this.loadThreads();
+  }
+
+  loadThreads(page = 0, delay = 0) {
     this.threadsBusy.set(true);
     this.threadsError.set('');
     this.threads.set(null);
     this.clearDetail();
-    try {
-      this.threads.set(await firstValueFrom(this.api.threads(this.id, page, this.filters.name, this.filters.state)));
-    } catch (error) {
-      this.threadsError.set(apiError(error, 'The thread list could not be loaded.'));
-    } finally {
-      this.threadsBusy.set(false);
-    }
+    this.threadRequests.next({ page, delay });
   }
 
   async showThread(threadId: string) {

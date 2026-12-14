@@ -68,9 +68,9 @@ export class AnalysisApi {
     return this.http.get<Report>(this.url(id));
   }
 
-  threads(id: string, page: number, name: string, state: string) {
+  threads(id: string, page: number, name: string, states: string[]) {
     return this.http.get<ThreadPage>(this.url(id, 'threads'), {
-      params: { page, size: 15, name, state },
+      params: { page, size: 15, name, state: states.join(',') },
     });
   }
 

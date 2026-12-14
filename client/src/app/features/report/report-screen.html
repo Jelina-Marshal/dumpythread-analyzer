@@ -34,15 +34,34 @@
 
     <section class="panel section-panel">
       <h2>Threads</h2>
-      <form class="filters" (submit)="$event.preventDefault(); filter(name.value, state.value)">
-        <label>Thread name<input #name type="search" maxlength="200" placeholder="Search by name" /></label>
-        <label>State
-          <select #state><option value="">All states</option>
-            @for (option of states; track option) { <option [value]="option">{{ option }}</option> }
-          </select>
+      <div class="filters">
+        <label class="thread-name-filter">
+          <span>Thread name</span>
+          <input #name type="search" maxlength="200" placeholder="Search by name" (input)="search(name.value)" />
         </label>
-        <button class="button secondary" type="submit" [disabled]="threadsBusy()">Apply filters</button>
-      </form>
+        <button class="button secondary" type="button" aria-haspopup="dialog"
+                (click)="openStateFilter(stateFilter)">
+          State · {{ selectedStates().length ? selectedStates().length + ' selected' : 'All states' }}
+        </button>
+      </div>
+
+      <dialog #stateFilter class="state-filter" aria-labelledby="state-filter-title">
+        <h3 id="state-filter-title">Filter by state</h3>
+        <div class="state-options">
+          @for (option of states; track option) {
+            <label>
+              <input #checkbox type="checkbox" [checked]="draftStates().includes(option)"
+                     (change)="toggleState(option, checkbox.checked)" />
+              {{ option }}
+            </label>
+          }
+        </div>
+        <div class="state-filter-actions">
+          <button class="text-button" type="button" (click)="applyStates([], stateFilter)">Clear filters</button>
+          <button class="button secondary" type="button" (click)="stateFilter.close()">Cancel</button>
+          <button class="button primary" type="button" (click)="applyStates(draftStates(), stateFilter)">Filter</button>
+        </div>
+      </dialog>
 
       @if (threadsBusy()) { <p role="status">Loading threads…</p> }
       @if (threadsError()) {

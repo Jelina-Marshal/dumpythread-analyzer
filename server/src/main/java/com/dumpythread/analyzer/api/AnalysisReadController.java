@@ -1,6 +1,7 @@
 package com.dumpythread.analyzer.api;
 
 import java.time.Instant;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
@@ -53,9 +54,10 @@ public class AnalysisReadController {
                                               @RequestParam(defaultValue = "") String state) {
         validatePage(page, size);
         String searchName = name.strip().toLowerCase(Locale.ROOT);
-        String searchState = state.strip();
+        List<String> searchStates = Arrays.stream(state.split(",")).map(String::strip)
+                .filter(value -> !value.isEmpty()).toList();
         List<ThreadDetails> matches = threadsIn(reports.get(analysisId))
-                .filter(thread -> matches(thread, searchName, searchState)).toList();
+                .filter(thread -> matches(thread, searchName, searchStates)).toList();
         int first = (int) Math.min((long) page * size, matches.size());
         List<ThreadSummary> items = matches.subList(first, Math.min(first + size, matches.size()))
                 .stream().map(ThreadSummary::from).toList();
@@ -85,9 +87,9 @@ public class AnalysisReadController {
         }
     }
 
-    private static boolean matches(ThreadDetails thread, String name, String state) {
+    private static boolean matches(ThreadDetails thread, String name, List<String> states) {
         return thread.name().toLowerCase(Locale.ROOT).contains(name)
-                && (state.isEmpty() || state.equalsIgnoreCase(thread.state()));
+                && (states.isEmpty() || states.stream().anyMatch(state -> state.equalsIgnoreCase(thread.state())));
     }
 
     private static Stream<ThreadDetails> threadsIn(AnalysisReport report) {
