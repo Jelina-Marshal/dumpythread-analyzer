@@ -7,6 +7,7 @@
 - Update this file when project decisions, API plans, or milestone status change. Track individual diagnostic and format cases in [ANALYSIS_CASES.md](ANALYSIS_CASES.md).
 - For design-only requests, record decisions when asked and leave application code untouched.
 - Keep each commit focused on one purpose. Split unrelated changes into separate commits, even when they are ready at the same time.
+- Prefix each commit subject with the tag that best describes the change: `Bug -` for fixes, `Enhancement -` for improvements to existing behavior, `Feature -` for new capabilities, or `UI -` for interface changes.
 - Write a concise, meaningful subject in the imperative mood for every commit. Name the specific change, and add a body when the reason needs context.
 
 - Keep endpoint methods short. Extract focused helper methods or classes for validation and parsing. Group related constants by module and keep file-size and server limits in configuration.
