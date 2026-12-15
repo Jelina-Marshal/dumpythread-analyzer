@@ -126,18 +126,19 @@
       @if (threads(); as page) {
         <ul class="thread-list">
           @for (thread of page.items; track thread.threadId) {
+            @let expanded = expandedThreads().get(thread.threadId);
             <li>
-              <button type="button" class="thread-row" [attr.aria-expanded]="activeThread() === thread.threadId"
+              <button type="button" class="thread-row" [attr.aria-expanded]="!!expanded"
                       (click)="showThread(thread.threadId)">
                 <span class="disclosure-marker" aria-hidden="true"></span>
                 <span><strong>{{ thread.name || 'Unnamed thread' }}</strong>
                   <small>Dump {{ thread.part }}{{ thread.virtual ? ' · Virtual thread' : '' }}</small></span>
                 <span class="pill" [class.critical]="thread.state === 'BLOCKED'">{{ thread.state || 'State unavailable' }}</span>
               </button>
-              @if (activeThread() === thread.threadId) {
+              @if (expanded) {
                 <div class="thread-detail">
-                  @if (detailError()) { <p class="error" role="alert">{{ detailError() }}</p> }
-                  @else if (detail(); as selected) {
+                  @if (expanded.error) { <p class="error" role="alert">{{ expanded.error }}</p> }
+                  @else if (expanded.detail; as selected) {
                     <h3>Stack trace</h3>
                     @if (selected.stack.length) { <pre>{{ selected.stack.join('\n') }}</pre> }
                     @else { <p>No stack frames were captured.</p> }

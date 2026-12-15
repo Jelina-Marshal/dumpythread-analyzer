@@ -15,6 +15,11 @@ const FORMAT_NAMES: Record<string, string> = {
 };
 const EXPIRY_WARNING_SECONDS = 10 * 60;
 
+interface ExpandedThread {
+  detail?: ThreadDetail;
+  error?: string;
+}
+
 @Component({
   imports: [RouterLink, DatePipe, DecimalPipe, FindingCard, UploadScreen],
   templateUrl: './report-screen.html',
@@ -53,15 +58,12 @@ export class ReportScreen implements OnInit {
   readonly threads = signal<ThreadPage | null>(null);
   readonly threadsBusy = signal(false);
   readonly threadsError = signal('');
-  readonly activeThread = signal('');
-  readonly detail = signal<ThreadDetail | null>(null);
-  readonly detailError = signal('');
+  readonly expandedThreads = signal(new Map<string, ExpandedThread>());
   readonly states = ['BLOCKED', 'RUNNABLE', 'WAITING', 'TIMED_WAITING', 'NEW', 'TERMINATED'];
   readonly selectedStates = signal<string[]>([]);
   readonly draftStates = signal<string[]>([]);
   private name = '';
   private readonly threadRequests = new Subject<{ page: number; delay: number }>();
-  private detailRequest = 0;
 
   constructor() {
     timer(0, 1000).pipe(takeUntilDestroyed()).subscribe(() => this.now.set(Date.now()));
@@ -161,33 +163,31 @@ export class ReportScreen implements OnInit {
     this.threadsBusy.set(true);
     this.threadsError.set('');
     this.threads.set(null);
-    this.clearDetail();
+    this.expandedThreads.set(new Map());
     this.threadRequests.next({ page, delay });
   }
 
   async showThread(threadId: string) {
-    const alreadyOpen = this.activeThread() === threadId;
-    this.clearDetail();
-    if (alreadyOpen) return;
-
-    const request = this.detailRequest;
-    this.activeThread.set(threadId);
-    try {
-      const detail = await firstValueFrom(this.api.thread(this.id, threadId));
-      if (request === this.detailRequest) this.detail.set(detail);
-    } catch (error) {
-      if (request === this.detailRequest) this.detailError.set(apiError(error, 'Thread details could not be loaded.'));
+    const rows = new Map(this.expandedThreads());
+    if (rows.delete(threadId)) {
+      this.expandedThreads.set(rows);
+      return;
     }
+    const pending: ExpandedThread = {};
+    this.expandedThreads.set(rows.set(threadId, pending));
+    let result: ExpandedThread;
+    try {
+      result = { detail: await firstValueFrom(this.api.thread(this.id, threadId)) };
+    } catch (error) {
+      result = { error: apiError(error, 'Thread details could not be loaded.') };
+    }
+    this.expandedThreads.update(current => current.get(threadId) === pending
+      ? new Map(current).set(threadId, result)
+      : current);
   }
 
   formatLabel(format: string) {
     return FORMAT_NAMES[format] ?? format;
   }
 
-  private clearDetail() {
-    this.detailRequest++;
-    this.activeThread.set('');
-    this.detail.set(null);
-    this.detailError.set('');
-  }
 }

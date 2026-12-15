@@ -112,6 +112,11 @@ try {
     }
     if (page === 'Report') {
       assert(await evaluate(`document.querySelector('.thread-row').getAttribute('aria-expanded') === 'true' && getComputedStyle(document.querySelector('.thread-row .disclosure-marker')).transform !== ${JSON.stringify(closed)}`), 'Chevron opens');
+      await evaluate("document.querySelectorAll('.thread-row')[1].click()");
+      await until("document.querySelectorAll('.thread-detail pre').length === 2");
+      await evaluate("document.querySelectorAll('.thread-row')[1].click()");
+      assert(await evaluate("document.querySelectorAll('.thread-detail pre').length === 1 && document.querySelector('.thread-row').getAttribute('aria-expanded') === 'true'"),
+        'Closing one detail leaves the other open');
     }
     for (const [width, height] of [[1920,1080],[1440,900],[960,1080],[720,900],[520,800],[390,844],[320,640],[280,640]]) {
       await cdp('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
