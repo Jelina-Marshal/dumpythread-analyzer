@@ -11,8 +11,9 @@ import com.dumpythread.analyzer.model.DumpAnalysis;
 import com.dumpythread.analyzer.model.DumpAnalysis.ThreadDetails;
 
 public record AnalysisReport(UUID analysisId, Instant expiresAt, List<DumpAnalysis> dumps,
-                             List<Finding> findings, int duplicatesSkipped) {
-    public static AnalysisReport create(UUID id, Instant expiresAt, List<DumpAnalysis> dumps, int duplicatesSkipped) {
+                             List<Finding> findings, int duplicatesSkipped, List<String> dumpFingerprints) {
+    public static AnalysisReport create(UUID id, Instant expiresAt, List<DumpAnalysis> dumps, int duplicatesSkipped,
+                                        List<String> dumpFingerprints) {
         List<Finding> findings = new ArrayList<>();
         for (DumpAnalysis dump : dumps) {
             MonitorWaitGraph graph = new MonitorWaitGraph(dump.threads());
@@ -36,7 +37,8 @@ public record AnalysisReport(UUID analysisId, Instant expiresAt, List<DumpAnalys
             }
         }
         findings.sort(Comparator.comparing(finding -> "BLOCKED_THREAD".equals(finding.kind())));
-        return new AnalysisReport(id, expiresAt, List.copyOf(dumps), List.copyOf(findings), duplicatesSkipped);
+        return new AnalysisReport(id, expiresAt, List.copyOf(dumps), List.copyOf(findings), duplicatesSkipped,
+                List.copyOf(dumpFingerprints));
     }
 
     public List<RecurringWait> recurringWaits() {

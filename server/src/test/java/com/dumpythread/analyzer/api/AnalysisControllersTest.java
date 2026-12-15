@@ -106,6 +106,58 @@ class AnalysisControllersTest {
     }
 
     @Test
+    void appendsDumpsToTheSameReportAndSkipsFilesAlreadyAnalyzed() throws Exception {
+        String capture = DUMP_HEADER + """
+                "worker" #21 prio=5
+                   java.lang.Thread.State: BLOCKED (on object monitor)
+                        at example.Worker.run(Worker.java:12)
+                        - waiting to lock <0x42>
+                """;
+        String location = upload(capture);
+        String original = mvc.perform(get(location)).andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        String expiry = JsonMapper.builder().build().readTree(original).path("expiresAt").asString();
+
+        mvc.perform(multipart(location + "/dumps")
+                        .file(dump("copy.txt", capture))
+                        .file(dump("follow-up.txt", capture + "\n")))
+                .andExpect(status().isOk())
+                .andExpect(header().string("Location", location))
+                .andExpect(jsonPath("$.duplicatesSkipped").value(1))
+                .andExpect(jsonPath("$.dumps[0].part").value(1))
+                .andExpect(jsonPath("$.dumps[1].part").value(3));
+
+        mvc.perform(get(location))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.expiresAt").value(expiry))
+                .andExpect(jsonPath("$.threadCount").value(2))
+                .andExpect(jsonPath("$.recurringWaits[0].parts.length()").value(2));
+    }
+
+    @Test
+    void leavesTheReportUnchangedIfTheNewBatchIsInvalidOrWouldExceedCapacity() throws Exception {
+        String location = upload(THREADS);
+
+        mvc.perform(multipart(location + "/dumps")
+                        .file(dump("valid.txt", THREADS + "\n"))
+                        .file(dump("invalid.txt", "")))
+                .andExpect(status().isBadRequest());
+
+        mvc.perform(multipart(location + "/dumps")
+                        .file(dump("one.txt", THREADS + "\n"))
+                        .file(dump("two.txt", THREADS + "\n\n"))
+                        .file(dump("three.txt", THREADS + "\n\n\n"))
+                        .file(dump("four.txt", THREADS + "\n\n\n\n")))
+                .andExpect(status().isBadRequest());
+
+        mvc.perform(get(location))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.dumps.length()").value(1))
+                .andExpect(jsonPath("$.duplicatesSkipped").value(0))
+                .andExpect(jsonPath("$.threadCount").value(4));
+    }
+
+    @Test
     void allowsTheSameDumpInSeparateAnalyses() throws Exception {
         assertNotEquals(upload(THREADS), upload(THREADS));
     }

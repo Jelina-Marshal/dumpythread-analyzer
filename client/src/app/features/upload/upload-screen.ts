@@ -1,5 +1,6 @@
 import { DecimalPipe } from '@angular/common';
-import { Component, inject, signal } from '@angular/core';
+import { HttpErrorResponse } from '@angular/common/http';
+import { Component, computed, inject, input, OnInit, output, signal } from '@angular/core';
 import { Router } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 
@@ -8,19 +9,43 @@ import { UploadThreadBackground } from './upload-thread-background';
 import { DUMP_EXTENSIONS, MAX_FILE_BYTES, MAX_FILE_MIB, MAX_FILES } from './upload.constants';
 
 @Component({
+  selector: 'app-upload-screen',
   imports: [DecimalPipe, UploadThreadBackground],
   templateUrl: './upload-screen.html',
 })
-export class UploadScreen {
+export class UploadScreen implements OnInit {
   private readonly api = inject(AnalysisApi);
   private readonly router = inject(Router);
+  readonly analysisId = input<string | null>(null);
+  readonly uploaded = output<string>();
   readonly files = signal<File[]>([]);
   readonly error = signal('');
   readonly busy = signal(false);
+  readonly checkingReport = signal(false);
+  readonly reportUnavailable = signal(false);
+  private readonly usedSlots = signal<number | null>(null);
+  readonly slotsLeft = computed(() => {
+    const used = this.usedSlots();
+    return used === null ? null : Math.max(0, MAX_FILES - used);
+  });
   readonly dragging = signal(false);
   readonly maxFiles = MAX_FILES;
   readonly maxFileMib = MAX_FILE_MIB;
   readonly acceptedFiles = DUMP_EXTENSIONS.join(',');
+
+  async ngOnInit() {
+    const id = this.analysisId();
+    if (!id) return;
+    this.checkingReport.set(true);
+    try {
+      const report = await firstValueFrom(this.api.report(id));
+      this.usedSlots.set(report.dumps.length);
+    } catch (error) {
+      this.handleUploadError(error, 'Could not check whether the analysis is still available.', id);
+    } finally {
+      this.checkingReport.set(false);
+    }
+  }
 
   pick(input: HTMLInputElement) {
     this.add(Array.from(input.files ?? []));
@@ -39,17 +64,31 @@ export class UploadScreen {
   }
 
   async analyze() {
-    if (this.busy() || !this.files().length) return;
+    if (this.busy() || this.checkingReport() || this.slotsLeft() === 0 || !this.files().length) return;
+    const targetReport = this.reportUnavailable() ? null : this.analysisId();
     this.busy.set(true);
     this.error.set('');
     try {
-      const receipt = await firstValueFrom(this.api.upload(this.files()));
-      await this.router.navigate(['/reports', receipt.analysisId]);
+      const receipt = await firstValueFrom(this.api.upload(this.files(), targetReport));
+      if (this.analysisId()) {
+        this.uploaded.emit(receipt.analysisId);
+      } else {
+        await this.router.navigate(['/reports', receipt.analysisId]);
+      }
     } catch (error) {
-      this.error.set(apiError(error, 'The dump could not be analyzed.'));
+      this.handleUploadError(error, 'The dump could not be analyzed.', targetReport);
     } finally {
       this.busy.set(false);
     }
+  }
+
+  private handleUploadError(error: unknown, fallback: string, targetReport: string | null) {
+    if (targetReport && error instanceof HttpErrorResponse && error.status === 404) {
+      this.usedSlots.set(null);
+      this.reportUnavailable.set(true);
+      return;
+    }
+    this.error.set(apiError(error, fallback));
   }
 
   private add(incoming: File[]) {
@@ -60,8 +99,9 @@ export class UploadScreen {
       return !DUMP_EXTENSIONS.some(extension => name.endsWith(extension));
     });
     const invalid = incoming.find(file => file.size === 0 || file.size > MAX_FILE_BYTES);
-    if (combined.length > MAX_FILES) {
-      this.error.set(`Choose at most ${MAX_FILES} files. Remove a file before adding more.`);
+    const available = this.slotsLeft() ?? MAX_FILES;
+    if (combined.length > available) {
+      this.error.set(`Choose at most ${available} ${available === 1 ? 'file' : 'files'}. Remove a file before adding more.`);
     } else if (unsupported) {
       this.error.set(`${unsupported.name} has an unsupported extension. Choose a JVM thread dump (${DUMP_EXTENSIONS.join(', ')}).`);
     } else if (invalid) {

@@ -2,8 +2,11 @@ package com.dumpythread.analyzer.api;
 
 import java.io.IOException;
 import java.net.URI;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HexFormat;
 import java.util.List;
 import java.util.UUID;
 
@@ -17,6 +20,7 @@ import org.springframework.http.CacheControl;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.cors.CorsUtils;
@@ -40,13 +44,35 @@ public class AnalysisUploadController {
 
     @PostMapping(path = AnalysisUploadConstants.PATH, consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public ResponseEntity<UploadReceipt> upload(MultipartHttpServletRequest request) {
-        if (CorsUtils.isCorsRequest(request)) {
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Cross-origin uploads are disabled.");
-        }
-
         List<MultipartFile> dumps = getValidatedDumps(request);
-        List<DumpAnalysis> snapshots = inspectUniqueDumps(dumps);
-        AnalysisReport report = reports.save(snapshots, dumps.size() - snapshots.size());
+        Captures captures = inspectUniqueDumps(dumps, List.of(), 0);
+        return receipt(reports.save(captures.dumps(), dumps.size() - captures.dumps().size(), captures.fingerprints()));
+    }
+
+    @PostMapping(path = AnalysisUploadConstants.PATH + "/{analysisId}/dumps", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public ResponseEntity<UploadReceipt> addDumps(@PathVariable UUID analysisId, MultipartHttpServletRequest request) {
+        List<MultipartFile> dumps = getValidatedDumps(request);
+        AnalysisReport original = reports.get(analysisId);
+        Captures added = inspectUniqueDumps(dumps, original.dumpFingerprints(),
+                original.dumps().size() + original.duplicatesSkipped());
+        AnalysisReport updated = appendCaptures(original, added, dumps.size());
+        return receipt(reports.replaceCaptures(original, updated));
+    }
+
+    private AnalysisReport appendCaptures(AnalysisReport original, Captures added, int uploadedCount) {
+        List<DumpAnalysis> combined = new ArrayList<>(original.dumps());
+        combined.addAll(added.dumps());
+        if (combined.size() > AnalysisUploadConstants.MAX_DUMPS) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "An analysis can contain at most " + AnalysisUploadConstants.MAX_DUMPS + " unique dumps.");
+        }
+        List<String> fingerprints = new ArrayList<>(original.dumpFingerprints());
+        fingerprints.addAll(added.fingerprints());
+        return AnalysisReport.create(original.analysisId(), original.expiresAt(), combined,
+                original.duplicatesSkipped() + uploadedCount - added.dumps().size(), fingerprints);
+    }
+
+    private ResponseEntity<UploadReceipt> receipt(AnalysisReport report) {
         return ResponseEntity.ok()
                 .location(URI.create(AnalysisUploadConstants.PATH + "/" + report.analysisId()))
                 .cacheControl(CacheControl.noStore())
@@ -54,6 +80,9 @@ public class AnalysisUploadController {
     }
 
     private List<MultipartFile> getValidatedDumps(MultipartHttpServletRequest request) {
+        if (CorsUtils.isCorsRequest(request)) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Cross-origin uploads are disabled.");
+        }
         List<MultipartFile> dumps = request.getFiles(AnalysisUploadConstants.DUMP_FIELD);
         if (dumps.isEmpty() || dumps.size() > AnalysisUploadConstants.MAX_DUMPS
                 || request.getMultiFileMap().size() != 1 || !request.getParameterMap().isEmpty()) {
@@ -64,18 +93,31 @@ public class AnalysisUploadController {
         return dumps;
     }
 
-    private List<DumpAnalysis> inspectUniqueDumps(List<MultipartFile> dumps) {
+    private Captures inspectUniqueDumps(List<MultipartFile> dumps, List<String> previousFingerprints, int offset) {
+        MessageDigest digest = sha256();
         List<byte[]> seen = new ArrayList<>(dumps.size());
         List<DumpAnalysis> snapshots = new ArrayList<>(dumps.size());
+        List<String> fingerprints = new ArrayList<>(dumps.size());
         for (int index = 0; index < dumps.size(); index++) {
             byte[] bytes = readDump(dumps.get(index));
-            if (seen.stream().anyMatch(previous -> Arrays.equals(previous, bytes))) {
+            String fingerprint = HexFormat.of().formatHex(digest.digest(bytes));
+            if (previousFingerprints.contains(fingerprint)
+                    || seen.stream().anyMatch(previous -> Arrays.equals(previous, bytes))) {
                 continue;
             }
-            snapshots.add(inspectDump(bytes, index + 1));
+            snapshots.add(inspectDump(bytes, offset + index + 1));
             seen.add(bytes);
+            fingerprints.add(fingerprint);
         }
-        return snapshots;
+        return new Captures(snapshots, fingerprints);
+    }
+
+    private static MessageDigest sha256() {
+        try {
+            return MessageDigest.getInstance("SHA-256");
+        } catch (NoSuchAlgorithmException ex) {
+            throw new IllegalStateException("SHA-256 is unavailable.", ex);
+        }
     }
 
     private DumpAnalysis inspectDump(byte[] bytes, int part) {
@@ -95,4 +137,6 @@ public class AnalysisUploadController {
     }
 
     public record UploadReceipt(UUID analysisId, List<DumpReceipt> dumps, int duplicatesSkipped) {}
+
+    private record Captures(List<DumpAnalysis> dumps, List<String> fingerprints) {}
 }

@@ -82,10 +82,11 @@ export interface Suggestion {
 export class AnalysisApi {
   private readonly http = inject(HttpClient);
 
-  upload(files: File[]) {
+  upload(files: File[], analysisId: string | null = null) {
     const body = new FormData();
     for (const file of files) body.append('dumps', file);
-    return this.http.post<UploadReceipt>('/api/analyses', body);
+    const url = analysisId ? this.url(analysisId, 'dumps') : '/api/analyses';
+    return this.http.post<UploadReceipt>(url, body);
   }
 
   report(id: string) {

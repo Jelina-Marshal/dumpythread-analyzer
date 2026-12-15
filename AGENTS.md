@@ -28,6 +28,7 @@
 - Send one to four files as repeated multipart fields named `dumps` to `POST /api/analyses`. The limits are 4 MiB per file and 17 MiB per request.
 - A successful upload returns HTTP 200 with an `analysisId`, report URL in the `Location` header, and each file's part number, detected format, and size. If any file fails validation or parsing, the whole request fails.
 - Within one upload, byte-for-byte duplicates are skipped after the first occurrence. Receipts retain the original part numbers, and both the upload receipt and report summary include `duplicatesSkipped`. A new upload can analyze the same file again.
+- Add dumps to an available analysis with `POST /api/analyses/{analysisId}/dumps`. The report keeps its ID, expiry, and existing part numbers. It accepts up to four unique dumps total and uses SHA-256 fingerprints to skip matches with earlier uploads without retaining their raw bytes.
 - Each dump receipt includes the capture time when present, thread and finding counts, the number of threads missing state, and the number with recorded locks or waits.
 - Results live in memory for up to 30 minutes by default. Set `dumpythread.reports.retention` to change the expiry. The server retains up to eight reports and evicts the oldest when full. Expired or evicted IDs return HTTP 404. Each dump is limited to 2,500 threads and 25,000 combined stack and lock entries.
 - `POST /api/analyses/{analysisId}/extend-expiry` with an empty JSON object adds 30 minutes to the current expiry of an available report and returns the updated `expiresAt`.

@@ -29,10 +29,21 @@ public class AnalysisReportStore {
         this.retention = retention;
     }
 
-    public AnalysisReport save(List<DumpAnalysis> dumps, int duplicatesSkipped) {
+    public AnalysisReport save(List<DumpAnalysis> dumps, int duplicatesSkipped, List<String> dumpFingerprints) {
         Instant now = Instant.now();
-        AnalysisReport report = AnalysisReport.create(UUID.randomUUID(), now.plus(retention), dumps, duplicatesSkipped);
+        AnalysisReport report = AnalysisReport.create(UUID.randomUUID(), now.plus(retention), dumps, duplicatesSkipped,
+                dumpFingerprints);
         put(report, now);
+        return report;
+    }
+
+    public synchronized AnalysisReport replaceCaptures(AnalysisReport original, AnalysisReport updated) {
+        AnalysisReport current = get(original.analysisId());
+        if (current.dumps() != original.dumps() || current.duplicatesSkipped() != original.duplicatesSkipped()) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Dumps were added by another request. Try again.");
+        }
+        AnalysisReport report = withExpiry(updated, current.expiresAt());
+        reports.put(report.analysisId(), report);
         return report;
     }
 
@@ -48,8 +59,13 @@ public class AnalysisReportStore {
     public synchronized Instant extendExpiry(UUID id) {
         AnalysisReport report = get(id);
         Instant expiresAt = report.expiresAt().plus(EXTENSION);
-        reports.put(id, new AnalysisReport(id, expiresAt, report.dumps(), report.findings(), report.duplicatesSkipped()));
+        reports.put(id, withExpiry(report, expiresAt));
         return expiresAt;
+    }
+
+    private static AnalysisReport withExpiry(AnalysisReport report, Instant expiresAt) {
+        return new AnalysisReport(report.analysisId(), expiresAt, report.dumps(), report.findings(),
+                report.duplicatesSkipped(), report.dumpFingerprints());
     }
 
     @Scheduled(fixedDelay = 30_000)

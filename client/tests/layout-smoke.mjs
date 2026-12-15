@@ -90,7 +90,7 @@ try {
     if (page === 'Report') {
       assert(await evaluate(`document.querySelector('.pagination').innerText.trim() === 'Page 1 of 1' && !document.querySelector('.pagination button')`), 'Single-page label and controls');
       for (let i = 0; i < 2; i++) {
-        await evaluate(`document.querySelector('[aria-haspopup="dialog"]').click()`);
+        await evaluate(`document.querySelector('.filters [aria-haspopup="dialog"]').click()`);
         assert(await evaluate(`document.activeElement.id === 'state-filter-title' && getComputedStyle(document.activeElement).outlineStyle === 'none'`), 'Dialog initial focus');
         await cdp('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Tab' });
         await cdp('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Tab' });
@@ -138,6 +138,31 @@ try {
   await until(`document.querySelector('.pagination span')?.textContent.trim() === 'Page 1 of 2'`);
   await evaluate(`document.querySelector('.pagination button:last-child').click()`);
   await until(`document.querySelector('.pagination span')?.textContent.trim() === 'Page 2 of 2' && document.querySelector('.pagination button:last-child').disabled`);
+  await evaluate(`document.querySelector('.report-expiry .add-dumps-trigger').click()`);
+  await until(`document.querySelector('.add-dumps-dialog').open && location.href === ${JSON.stringify(multiPath)}`);
+  await evaluate(`document.querySelector('.add-dumps-header button').click()`);
+  await until(`!document.querySelector('.add-dumps-dialog').open && !document.querySelector('.add-dumps-dialog app-upload-screen') && location.href === ${JSON.stringify(multiPath)}`);
+  const selectFollowUp = threadId => `(() => {
+    const picker = document.querySelector('input[type=file]');
+    const selection = new DataTransfer();
+    selection.items.add(new File([${JSON.stringify([header, runnableThread(threadId)].join('\n\n'))}], 'follow-up.txt'));
+    picker.files = selection.files;
+    picker.dispatchEvent(new Event('change', { bubbles: true }));
+  })()`;
+  for (const alreadyUsed of [1, 2, 3]) {
+    await evaluate(`document.querySelector('.report-expiry .add-dumps-trigger').click()`);
+    const remaining = 4 - alreadyUsed;
+    const capacity = `Up to ${remaining} ${remaining === 1 ? 'file' : 'files'} ·`;
+    await until(`document.querySelector('.add-dumps-dialog .dropzone .muted')?.textContent.trim().startsWith(${JSON.stringify(capacity)})`);
+    const selected = `0 of ${remaining} ${remaining === 1 ? 'file' : 'files'} selected`;
+    assert(await evaluate(`document.querySelector('.add-dumps-dialog .form-footer .muted')?.textContent.trim() === ${JSON.stringify(selected)}`),
+      'Selection counter uses the remaining slots');
+    await evaluate(selectFollowUp(90 + alreadyUsed));
+    await evaluate(`document.querySelector('.add-dumps-dialog .form-footer button').click()`);
+    await until(`!document.querySelector('.add-dumps-dialog').open && location.href === ${JSON.stringify(multiPath)} && document.querySelector('.captures')?.children.length === ${alreadyUsed + 1}`);
+  }
+  await evaluate(`document.querySelector('.report-expiry .add-dumps-trigger').click()`);
+  await until(`document.querySelector('.add-dumps-dialog [role=status]')?.textContent.includes('This analysis is full') && !document.querySelector('.add-dumps-dialog input[type=file]')`);
   console.log('Passed dialog focus and keyboard indicator, thread chevron, prompt preview, pagination and tip alignment checks.');
   console.table(results);
   if (results.some(({ width, viewport, iconLeft, gutter, overflow }) =>

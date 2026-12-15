@@ -1,11 +1,12 @@
 import { DatePipe, DecimalPipe } from '@angular/common';
-import { Component, computed, inject, OnInit, signal } from '@angular/core';
-import { ActivatedRoute, RouterLink } from '@angular/router';
+import { Component, computed, inject, OnInit, signal, viewChild } from '@angular/core';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { catchError, firstValueFrom, map, of, Subject, switchMap, timer } from 'rxjs';
 
 import { AnalysisApi, apiError, Report, ThreadDetail, ThreadPage } from '../../api/analysis-api';
 import { FindingCard } from './finding-card';
+import { UploadScreen } from '../upload/upload-screen';
 
 const FORMAT_NAMES: Record<string, string> = {
   HOTSPOT_THREAD_PRINT: 'HotSpot thread dump',
@@ -15,14 +16,17 @@ const FORMAT_NAMES: Record<string, string> = {
 const EXPIRY_WARNING_SECONDS = 10 * 60;
 
 @Component({
-  imports: [RouterLink, DatePipe, DecimalPipe, FindingCard],
+  imports: [RouterLink, DatePipe, DecimalPipe, FindingCard, UploadScreen],
   templateUrl: './report-screen.html',
 })
 export class ReportScreen implements OnInit {
   private readonly api = inject(AnalysisApi);
   private readonly route = inject(ActivatedRoute);
-  private readonly id = this.route.snapshot.paramMap.get('id') ?? '';
+  private readonly router = inject(Router);
+  private get id() { return this.route.snapshot.paramMap.get('id') ?? ''; }
   readonly report = signal<Report | null>(null);
+  readonly addingDumps = signal(false);
+  readonly dumpUpload = viewChild(UploadScreen);
   readonly deadlocks = computed(() => (this.report()?.findings ?? []).filter(
     finding => finding.kind === 'JVM_REPORTED_DEADLOCK' || finding.kind === 'MONITOR_DEADLOCK',
   ));
@@ -97,8 +101,32 @@ export class ReportScreen implements OnInit {
   }
 
   async ngOnInit() {
+    await this.refreshReport();
+  }
+
+  openAddDumps(dialog: HTMLDialogElement) {
+    this.addingDumps.set(true);
+    dialog.showModal();
+  }
+
+  cancelAddDumps(event: Event) {
+    if (this.dumpUpload()?.busy()) event.preventDefault();
+  }
+
+  async finishAddDumps(analysisId: string, dialog: HTMLDialogElement) {
+    dialog.close();
+    if (analysisId !== this.id) {
+      await this.router.navigate(['/reports', analysisId]);
+      this.name = '';
+      this.selectedStates.set([]);
+    }
+    await this.refreshReport();
+  }
+
+  private async refreshReport() {
     try {
       this.report.set(await firstValueFrom(this.api.report(this.id)));
+      this.error.set('');
       this.loadThreads();
     } catch (error) {
       this.error.set(apiError(error, 'The analysis report could not be loaded.'));

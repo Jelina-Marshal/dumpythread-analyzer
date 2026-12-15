@@ -13,6 +13,10 @@
         } @else if (!secondsRemaining()) {
           <span class="muted">Expired</span>
         }
+        @if (secondsRemaining()) {
+          <button class="button secondary add-dumps-trigger" type="button" aria-haspopup="dialog"
+                  (click)="openAddDumps(addDumpsDialog)">Add Dumps</button>
+        }
       </div>
       @if (expiryMessage()) { <p class="muted" role="status">{{ expiryMessage() }}</p> }
       @if (expiryError()) { <p class="error" role="alert">{{ expiryError() }}</p> }
@@ -74,7 +78,11 @@
             while the issue is happening. Upload them together to see whether the same threads show up
             in each capture.
           </p>
-          <a class="button secondary" routerLink="/">Upload more dumps</a>
+          @if (secondsRemaining()) {
+            <button class="button secondary" type="button" aria-haspopup="dialog" (click)="openAddDumps(addDumpsDialog)">Add More Dumps</button>
+          } @else {
+            <a class="button secondary" routerLink="/">Upload more dumps</a>
+          }
         }
       </section>
     }
@@ -189,3 +197,14 @@
     <p role="status">Loading analysis report…</p>
   }
 </section>
+
+<dialog #addDumpsDialog class="add-dumps-dialog" aria-labelledby="add-dumps-title"
+        (cancel)="cancelAddDumps($event)" (close)="!addDumpsDialog.open && addingDumps.set(false)">
+  <div class="add-dumps-header">
+    <h2 id="add-dumps-title" tabindex="-1" autofocus>Add Dumps</h2>
+    <button class="text-button" type="button" [disabled]="dumpUpload()?.busy()" (click)="addDumpsDialog.close()">Cancel</button>
+  </div>
+  @if (addingDumps() && report(); as data) {
+    <app-upload-screen [analysisId]="data.analysisId" (uploaded)="finishAddDumps($event, addDumpsDialog)" />
+  }
+</dialog>
