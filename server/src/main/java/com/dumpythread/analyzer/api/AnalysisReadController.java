@@ -16,9 +16,11 @@ import com.dumpythread.analyzer.recommendations.FindingSuggestionService;
 import com.dumpythread.analyzer.recommendations.FindingSuggestionService.Suggestion;
 import org.springframework.http.CacheControl;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
@@ -44,6 +46,11 @@ public class AnalysisReadController {
                 "Deadlock findings require an explicit JVM summary or a cycle in captured monitor waits and ownership.");
         return privateResponse(new ReportSummary(analysisId, "COMPLETE", report.expiresAt(), report.receipts(),
                 (int) threadsIn(report).count(), report.findings(), limitations, report.duplicatesSkipped()));
+    }
+
+    @PostMapping(path = "/extend-expiry", consumes = MediaType.APPLICATION_JSON_VALUE)
+    public ResponseEntity<ReportExpiry> extendExpiry(@PathVariable UUID analysisId) {
+        return privateResponse(new ReportExpiry(reports.extendExpiry(analysisId)));
     }
 
     @GetMapping("/threads")
@@ -105,6 +112,8 @@ public class AnalysisReadController {
                                 int duplicatesSkipped) {}
 
     public record ThreadPage(int page, int size, int total, List<ThreadSummary> items) {}
+
+    public record ReportExpiry(Instant expiresAt) {}
 
     public record ThreadSummary(String threadId, int part, String name, String state, Boolean virtual) {
         private static ThreadSummary from(ThreadDetails thread) {

@@ -2,7 +2,20 @@
   <div class="intro">
     <h1>Analysis report</h1>
     @if (report(); as data) {
-      <p>Available until {{ data.expiresAt | date:'shortTime' }} unless evicted sooner.</p>
+      <div class="report-expiry">
+        <p>Available until {{ data.expiresAt | date:'short' }} unless evicted sooner.</p>
+        @if (showExpiryControls()) {
+          <span class="expiry-countdown" role="timer">{{ countdown() }} remaining</span>
+          <button class="expiry-extend" type="button" [disabled]="extending()" (click)="extendExpiry()">
+            <span aria-hidden="true">↻</span>
+            <em>{{ extending() ? 'Extending…' : 'Add 30 min' }}</em>
+          </button>
+        } @else if (!secondsRemaining()) {
+          <span class="muted">Expired</span>
+        }
+      </div>
+      @if (expiryMessage()) { <p class="muted" role="status">{{ expiryMessage() }}</p> }
+      @if (expiryError()) { <p class="error" role="alert">{{ expiryError() }}</p> }
     }
   </div>
   @if (error()) {

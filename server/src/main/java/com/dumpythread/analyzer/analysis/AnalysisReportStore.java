@@ -8,6 +8,7 @@ import java.util.Map;
 import java.util.UUID;
 
 import com.dumpythread.analyzer.model.DumpAnalysis;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
@@ -15,14 +16,22 @@ import org.springframework.web.server.ResponseStatusException;
 
 @Component
 public class AnalysisReportStore {
-    private static final Duration RETENTION = Duration.ofMinutes(10);
     private static final int MAX_REPORTS = 8;
+    private static final Duration EXTENSION = Duration.ofMinutes(30);
 
+    private final Duration retention;
     private final Map<UUID, AnalysisReport> reports = new LinkedHashMap<>();
+
+    public AnalysisReportStore(@Value("${dumpythread.reports.retention}") Duration retention) {
+        if (retention.isZero() || retention.isNegative()) {
+            throw new IllegalArgumentException("dumpythread.reports.retention must be positive.");
+        }
+        this.retention = retention;
+    }
 
     public AnalysisReport save(List<DumpAnalysis> dumps, int duplicatesSkipped) {
         Instant now = Instant.now();
-        AnalysisReport report = AnalysisReport.create(UUID.randomUUID(), now.plus(RETENTION), dumps, duplicatesSkipped);
+        AnalysisReport report = AnalysisReport.create(UUID.randomUUID(), now.plus(retention), dumps, duplicatesSkipped);
         put(report, now);
         return report;
     }
@@ -34,6 +43,13 @@ public class AnalysisReportStore {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Analysis not found or expired.");
         }
         return report;
+    }
+
+    public synchronized Instant extendExpiry(UUID id) {
+        AnalysisReport report = get(id);
+        Instant expiresAt = report.expiresAt().plus(EXTENSION);
+        reports.put(id, new AnalysisReport(id, expiresAt, report.dumps(), report.findings(), report.duplicatesSkipped()));
+        return expiresAt;
     }
 
     @Scheduled(fixedDelay = 30_000)

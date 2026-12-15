@@ -1,5 +1,5 @@
 import { DatePipe, DecimalPipe } from '@angular/common';
-import { Component, inject, OnInit, signal } from '@angular/core';
+import { Component, computed, inject, OnInit, signal } from '@angular/core';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { catchError, firstValueFrom, map, of, Subject, switchMap, timer } from 'rxjs';
@@ -12,6 +12,7 @@ const FORMAT_NAMES: Record<string, string> = {
   JCMD_THREAD_DUMP_TEXT: 'jcmd text',
   JCMD_THREAD_DUMP_JSON: 'jcmd JSON',
 };
+const EXPIRY_WARNING_SECONDS = 10 * 60;
 
 @Component({
   imports: [RouterLink, DatePipe, DecimalPipe, FindingCard],
@@ -22,6 +23,22 @@ export class ReportScreen implements OnInit {
   private readonly route = inject(ActivatedRoute);
   private readonly id = this.route.snapshot.paramMap.get('id') ?? '';
   readonly report = signal<Report | null>(null);
+  private readonly now = signal(Date.now());
+  readonly secondsRemaining = computed(() => {
+    const report = this.report();
+    return report ? Math.max(0, Math.ceil((Date.parse(report.expiresAt) - this.now()) / 1000)) : 0;
+  });
+  readonly countdown = computed(() => {
+    const seconds = this.secondsRemaining();
+    return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
+  });
+  readonly showExpiryControls = computed(() => {
+    const remaining = this.secondsRemaining();
+    return remaining > 0 && remaining <= EXPIRY_WARNING_SECONDS;
+  });
+  readonly extending = signal(false);
+  readonly expiryMessage = signal('');
+  readonly expiryError = signal('');
   readonly error = signal('');
   readonly threads = signal<ThreadPage | null>(null);
   readonly threadsBusy = signal(false);
@@ -37,6 +54,7 @@ export class ReportScreen implements OnInit {
   private detailRequest = 0;
 
   constructor() {
+    timer(0, 1000).pipe(takeUntilDestroyed()).subscribe(() => this.now.set(Date.now()));
     this.threadRequests.pipe(
       switchMap(({ page, delay }) => {
         const name = this.name;
@@ -53,6 +71,23 @@ export class ReportScreen implements OnInit {
       this.threadsError.set(error);
       this.threadsBusy.set(false);
     });
+  }
+
+  async extendExpiry() {
+    if (this.extending() || !this.secondsRemaining()) return;
+    this.extending.set(true);
+    this.expiryMessage.set('');
+    this.expiryError.set('');
+    try {
+      const { expiresAt } = await firstValueFrom(this.api.extendExpiry(this.id));
+      this.now.set(Date.now());
+      this.report.update(report => report && { ...report, expiresAt });
+      this.expiryMessage.set('Report availability extended by 30 minutes.');
+    } catch (error) {
+      this.expiryError.set(apiError(error, 'The report expiry could not be extended.'));
+    } finally {
+      this.extending.set(false);
+    }
   }
 
   async ngOnInit() {

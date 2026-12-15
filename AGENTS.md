@@ -29,7 +29,8 @@
 - A successful upload returns HTTP 200 with an `analysisId`, report URL in the `Location` header, and each file's part number, detected format, and size. If any file fails validation or parsing, the whole request fails.
 - Within one upload, byte-for-byte duplicates are skipped after the first occurrence. Receipts retain the original part numbers, and both the upload receipt and report summary include `duplicatesSkipped`. A new upload can analyze the same file again.
 - Each dump receipt includes the capture time when present, thread and finding counts, the number of threads missing state, and the number with recorded locks or waits.
-- Results live in memory for up to 10 minutes. The server retains up to eight reports and evicts the oldest when full. Expired or evicted IDs return HTTP 404. Each dump is limited to 2,500 threads and 25,000 combined stack and lock entries.
+- Results live in memory for up to 30 minutes by default. Set `dumpythread.reports.retention` to change the expiry. The server retains up to eight reports and evicts the oldest when full. Expired or evicted IDs return HTTP 404. Each dump is limited to 2,500 threads and 25,000 combined stack and lock entries.
+- `POST /api/analyses/{analysisId}/extend-expiry` with an empty JSON object adds 30 minutes to the current expiry of an available report and returns the updated `expiresAt`.
 - The analyzer reports captured BLOCKED states, links unambiguous monitor acquisition waits to captured owners within each dump, and reports explicit JVM deadlocks or monitor cycles supported by the captured ownership data. Suggestions provide guidance based on the finding. Verified source-line fixes are pending source matching.
 
 ## Proposed server APIs

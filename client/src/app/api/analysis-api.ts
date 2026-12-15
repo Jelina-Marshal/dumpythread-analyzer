@@ -84,6 +84,10 @@ export class AnalysisApi {
     return this.http.get<Report>(this.url(id));
   }
 
+  extendExpiry(id: string) {
+    return this.http.post<Pick<Report, 'expiresAt'>>(this.url(id, 'extend-expiry'), {});
+  }
+
   threads(id: string, page: number, name: string, states: string[]) {
     return this.http.get<ThreadPage>(this.url(id, 'threads'), {
       params: { page, size: 15, name, state: states.join(',') },

@@ -41,6 +41,12 @@ code { font-size: .9em; overflow-wrap: anywhere; }
 .upload-layout, .report-layout { padding-block: clamp(32px, 5vw, 64px) 52px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; }
 .intro { margin-bottom: 7px; }
 .intro p { color: var(--muted); margin-top: 10px; }
+.report-expiry { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; margin-top: 10px; }
+.report-expiry p { margin-top: 0; }
+.expiry-countdown { color: #842e24; font-size: .8125rem; font-variant-numeric: tabular-nums; }
+.expiry-extend { display: inline-flex; align-items: center; gap: 4px; min-height: 28px; border: 0; padding: 2px 4px; background: transparent; color: var(--accent-dark); font-size: .8125rem; }
+.expiry-extend:hover:enabled { text-decoration: underline; }
+.expiry-extend:disabled { opacity: .65; }
 .upload-layout .intro { text-align: center; }
 .panel { min-width: 0; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); box-shadow: 0 5px 14px #142b4510; }
 .upload-panel, .section-panel { padding: clamp(16px, 4vw, 26px); }

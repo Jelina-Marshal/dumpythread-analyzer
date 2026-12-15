@@ -17,3 +17,7 @@ spring:
       max-file-size: 4MB
       max-request-size: 17MB
       resolve-lazily: true
+
+dumpythread:
+  reports:
+    retention: 30m

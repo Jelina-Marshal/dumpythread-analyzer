@@ -1,6 +1,9 @@
 package com.dumpythread.analyzer.api;
 
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.UUID;
 
 import com.dumpythread.analyzer.analysis.AnalysisReportStore;
 import com.dumpythread.analyzer.ingest.ThreadDumpFormatDetector;
@@ -8,14 +11,17 @@ import com.dumpythread.analyzer.parser.ThreadDumpParser;
 import com.dumpythread.analyzer.recommendations.FindingSuggestionService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import tools.jackson.databind.json.JsonMapper;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -42,7 +48,7 @@ class AnalysisControllersTest {
 
     @BeforeEach
     void setUp() {
-        AnalysisReportStore reports = new AnalysisReportStore();
+        AnalysisReportStore reports = new AnalysisReportStore(Duration.ofMinutes(30));
         mvc = MockMvcBuilders.standaloneSetup(
                 new AnalysisUploadController(new ThreadDumpFormatDetector(JsonMapper.builder().build()),
                         new ThreadDumpParser(), reports),
@@ -69,6 +75,34 @@ class AnalysisControllersTest {
                 .andExpect(jsonPath("$.threadCount").value(8))
                 .andExpect(jsonPath("$.findings.length()").value(2))
                 .andExpect(jsonPath("$.findings[1].findingId").value("blocked-3-1"));
+    }
+
+    @Test
+    void extendsTheStoredExpiryByThirtyMinutes() throws Exception {
+        String location = upload(THREADS);
+        JsonMapper json = JsonMapper.builder().build();
+        String original = mvc.perform(get(location)).andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        Instant expiresAt = Instant.parse(json.readTree(original).path("expiresAt").asString());
+
+        String updated = mvc.perform(post(location + "/extend-expiry")
+                        .contentType(MediaType.APPLICATION_JSON).content("{}"))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        String updatedExpiry = json.readTree(updated).path("expiresAt").asString();
+        assertEquals(expiresAt.plus(Duration.ofMinutes(30)), Instant.parse(updatedExpiry));
+
+        mvc.perform(get(location))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.expiresAt").value(updatedExpiry))
+                .andExpect(jsonPath("$.threadCount").value(4));
+    }
+
+    @Test
+    void cannotExtendAnUnavailableReport() throws Exception {
+        mvc.perform(post(PATH + "/" + UUID.randomUUID() + "/extend-expiry")
+                        .contentType(MediaType.APPLICATION_JSON).content("{}"))
+                .andExpect(status().isNotFound());
     }
 
     @Test
