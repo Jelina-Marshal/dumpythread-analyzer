@@ -18,8 +18,13 @@
           <span class="muted">Expired</span>
         }
         @if (secondsRemaining()) {
-          <button class="button secondary add-dumps-trigger" type="button" aria-haspopup="dialog"
-                  (click)="openAddDumps(addDumpsDialog)">Add Dumps</button>
+          <div class="report-actions">
+            <button class="button secondary" type="button" aria-haspopup="dialog" (click)="openExport(exportDialog)">
+              Export Report
+            </button>
+            <button class="button secondary add-dumps-trigger" type="button" aria-haspopup="dialog"
+                    (click)="openAddDumps(addDumpsDialog)">Add Dumps</button>
+          </div>
         }
       </div>
       @if (expiryMessage()) { <p class="muted" role="status">{{ expiryMessage() }}</p> }
@@ -213,9 +218,40 @@
   }
 </section>
 
+<dialog #exportDialog class="export-dialog" aria-labelledby="export-title"
+        (cancel)="exporting() && $event.preventDefault()">
+  <div class="dialog-header">
+    <h2 id="export-title" tabindex="-1" autofocus>Export Report</h2>
+    <button class="text-button" type="button" [disabled]="exporting()" (click)="exportDialog.close()">Cancel</button>
+  </div>
+  <ul class="export-options">
+    <li>
+      <button class="button secondary" type="button" [disabled]="exporting() || !secondsRemaining()"
+              (click)="exportReport('json', exportDialog)">
+        <strong>Full Report (JSON)</strong>
+        <span>Findings, capture details, and full thread stacks and locks.</span>
+      </button>
+    </li>
+    <li>
+      <button class="button secondary" type="button" [disabled]="exporting() || !secondsRemaining()"
+              (click)="exportReport('zip', exportDialog)">
+        <strong>CSV Tables (ZIP)</strong>
+        <span>Separate files for captures, threads, findings, stack frames, and lock evidence.</span>
+      </button>
+    </li>
+  </ul>
+  @if (exporting()) {
+    <p class="loading-status" role="status"><span class="loading-spinner" aria-hidden="true"></span>Exporting…</p>
+  } @else if (exportError()) {
+    <p class="error" role="alert">{{ exportError() }}</p>
+  } @else if (!secondsRemaining()) {
+    <p class="muted" role="status">This report has expired.</p>
+  }
+</dialog>
+
 <dialog #addDumpsDialog class="add-dumps-dialog" aria-labelledby="add-dumps-title"
         (cancel)="cancelAddDumps($event)" (close)="!addDumpsDialog.open && addingDumps.set(false)">
-  <div class="add-dumps-header">
+  <div class="dialog-header">
     <h2 id="add-dumps-title" tabindex="-1" autofocus>Add Dumps</h2>
     <button class="text-button" type="button" [disabled]="dumpUpload()?.busy()" (click)="addDumpsDialog.close()">Cancel</button>
   </div>

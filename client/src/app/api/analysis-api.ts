@@ -78,6 +78,8 @@ export interface Suggestion {
   limitation: string;
 }
 
+export type ReportExportFormat = 'json' | 'zip';
+
 @Injectable({ providedIn: 'root' })
 export class AnalysisApi {
   private readonly http = inject(HttpClient);
@@ -91,6 +93,11 @@ export class AnalysisApi {
 
   report(id: string) {
     return this.http.get<Report>(this.url(id));
+  }
+
+  exportReport(id: string, format: ReportExportFormat) {
+    const url = format === 'zip' ? this.url(id, 'export', 'csv') : this.url(id, 'export');
+    return this.http.get(url, { responseType: 'blob' });
   }
 
   extendExpiry(id: string) {
@@ -122,4 +129,18 @@ export function apiError(error: unknown, fallback: string): string {
   if (error.status === 413) return 'The upload exceeds the file or request size limit.';
   if (error.status === 0 || error.status >= 500) return 'The analysis server is unavailable. Try again shortly.';
   return typeof error.error?.detail === 'string' ? error.error.detail : fallback;
+}
+
+export async function reportExportError(error: unknown): Promise<string> {
+  if (error instanceof HttpErrorResponse && error.status === 404 && error.error instanceof Blob) {
+    try {
+      const problem = JSON.parse(await error.error.text());
+      if (typeof problem?.detail === 'string' && problem.detail.startsWith('No static resource ')) {
+        return 'Restart the backend with the current build to enable report export.';
+      }
+    } catch {
+      return apiError(error, 'The report could not be exported.');
+    }
+  }
+  return apiError(error, 'The report could not be exported.');
 }

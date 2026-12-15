@@ -42,7 +42,8 @@ code { font-size: .9em; overflow-wrap: anywhere; }
 .intro { margin-bottom: 7px; }
 .intro p { color: var(--muted); margin-top: 10px; }
 .report-expiry { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; margin-top: 4px; }
-.report-expiry .add-dumps-trigger { margin-inline-start: auto; min-height: 32px; padding-block: 4px; }
+.report-actions { margin-inline-start: auto; display: flex; flex-wrap: wrap; gap: 8px; }
+.report-actions .button { min-height: 32px; padding-block: 4px; }
 .report-expiry p { margin-top: 0; }
 .expiry-countdown { color: #842e24; font-size: .8125rem; font-variant-numeric: tabular-nums; }
 .expiry-extend { display: inline-flex; align-items: center; gap: 4px; min-height: 28px; border: 0; padding: 2px 4px; background: transparent; color: var(--accent-dark); font-size: .8125rem; }
@@ -72,10 +73,13 @@ code { font-size: .9em; overflow-wrap: anywhere; }
 .form-footer, .prompt-footer, .pagination { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; margin-top: 17px; }
 .state-filter { width: min(360px, calc(100% - 32px)); margin: auto; padding: 18px; border: 1px solid var(--border); border-radius: 10px; color: var(--ink); }
 .state-filter::backdrop { background: rgb(23 42 67 / 45%); }
-.add-dumps-dialog { width: min(440px, calc(100% - 24px)); max-height: calc(100% - 24px); margin: auto; padding: 16px; border: 1px solid var(--border); border-radius: var(--radius); color: var(--ink); }
-.add-dumps-dialog::backdrop { background: rgb(23 42 67 / 45%); }
-.add-dumps-header { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
-.add-dumps-header h2:focus { outline: none; }
+.add-dumps-dialog, .export-dialog { width: min(440px, calc(100% - 24px)); max-height: calc(100% - 24px); margin: auto; padding: 16px; border: 1px solid var(--border); border-radius: var(--radius); color: var(--ink); }
+.add-dumps-dialog::backdrop, .export-dialog::backdrop { background: rgb(23 42 67 / 45%); }
+.dialog-header { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.dialog-header h2:focus { outline: none; }
+.export-options { display: grid; gap: 8px; padding: 0; margin: 12px 0; list-style: none; }
+.export-options .button { display: grid; justify-content: start; width: 100%; text-align: left; }
+.export-options span { color: var(--muted); font-weight: 400; }
 .add-dumps-dialog .upload-panel { border: 0; box-shadow: none; padding: 0; }
 .add-dumps-dialog .dropzone { margin-top: 10px; padding-block: 12px; }
 .add-dumps-dialog .upload-symbol { display: none; }

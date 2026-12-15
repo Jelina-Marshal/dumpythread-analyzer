@@ -1,9 +1,15 @@
 package com.dumpythread.analyzer.api;
 
+import java.io.ByteArrayInputStream;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipInputStream;
 
 import com.dumpythread.analyzer.analysis.AnalysisReportStore;
 import com.dumpythread.analyzer.ingest.ThreadDumpFormatDetector;
@@ -17,11 +23,14 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import tools.jackson.databind.json.JsonMapper;
 
+import static org.hamcrest.Matchers.containsString;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -75,6 +84,77 @@ class AnalysisControllersTest {
                 .andExpect(jsonPath("$.threadCount").value(8))
                 .andExpect(jsonPath("$.findings.length()").value(2))
                 .andExpect(jsonPath("$.findings[1].findingId").value("blocked-3-1"));
+    }
+
+    @Test
+    void exportsTheFullReportAsAnUncachedJsonDownload() throws Exception {
+        String capture = THREADS.replace("at example.Worker.run(Worker.java:12)",
+                "at example.Worker.run(Worker.java:12)\n        - waiting to lock <0x42>");
+        String location = upload(capture);
+        String filename = "dumpythread-analysis-" + location.substring(location.lastIndexOf('/') + 1) + ".json";
+
+        mvc.perform(get(location + "/export"))
+                .andExpect(status().isOk())
+                .andExpect(header().string("Content-Disposition", "attachment; filename=\"" + filename + "\""))
+                .andExpect(header().string("Cache-Control", "no-store"))
+                .andExpect(jsonPath("$.summary.threadCount").value(4))
+                .andExpect(jsonPath("$.summary.findings[0].kind").value("BLOCKED_THREAD"))
+                .andExpect(jsonPath("$.captures[0].threads.length()").value(4))
+                .andExpect(jsonPath("$.captures[0].threads[0].stack[0]").value("example.Worker.run(Worker.java:12)"))
+                .andExpect(jsonPath("$.captures[0].threads[0].locks[0].object").value("0x42"))
+                .andExpect(jsonPath("$.dumpFingerprints").doesNotExist());
+
+        mvc.perform(get(PATH + "/" + UUID.randomUUID() + "/export")).andExpect(status().isNotFound());
+    }
+
+    @Test
+    void exportsCapturedThreadsAsUtf8CsvAndKeepsDumpTextLiteral() throws Exception {
+        String capture = THREADS.replace("worker-blocked", "=1+1, café")
+                .replace("example.Worker.run(Worker.java:12)",
+                        "example.Worker.run(\"sample\")\n        - waiting to lock <0x42>")
+                .replace("\"scheduler\" #24 prio=5\n   java.lang.Thread.State: RUNNABLE",
+                        "\"scheduler\" #24 prio=5\n   java.lang.Thread.State: RUNNABLE\n        - locked <0x42>");
+        String location = upload(capture);
+        mvc.perform(get(location + "/export/threads"))
+                .andExpect(status().isOk())
+                .andExpect(content().contentType("text/csv;charset=UTF-8"))
+                .andExpect(header().string("Content-Disposition", containsString(".csv")))
+                .andExpect(content().string(containsString("Dump,Capture Time,Report Thread ID,JVM Thread ID,Thread Name")))
+                .andExpect(content().string(containsString(
+                        "\"'=1+1, café\",\"BLOCKED\",,\"example.Worker.run(\"\"sample\"\")\",\"0x42\",\"scheduler\",\"1-4\"")));
+    }
+
+    @Test
+    void exportsSeparateRelatedCsvTablesInTheArchive() throws Exception {
+        String capture = THREADS.replace("example.Worker.run(Worker.java:12)",
+                "example.Worker.run(Worker.java:12)\n        - waiting to lock <0x42>");
+        String location = mvc.perform(multipart(PATH)
+                        .file(dump("first.txt", capture))
+                        .file(dump("second.txt", capture + "\n")))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getHeader("Location");
+        byte[] archive = mvc.perform(get(location + "/export/csv"))
+                .andExpect(status().isOk())
+                .andExpect(content().contentType("application/zip"))
+                .andExpect(header().string("Content-Disposition", containsString(".zip")))
+                .andExpect(header().string("Cache-Control", "no-store"))
+                .andReturn().getResponse().getContentAsByteArray();
+
+        Map<String, String> entries = new HashMap<>();
+        try (ZipInputStream zip = new ZipInputStream(new ByteArrayInputStream(archive))) {
+            for (ZipEntry entry; (entry = zip.getNextEntry()) != null;) {
+                entries.put(entry.getName(), new String(zip.readAllBytes(), StandardCharsets.UTF_8));
+            }
+        }
+        assertEquals(Set.of("captures.csv", "threads.csv", "findings.csv", "recurring-waits.csv", "stack-frames.csv",
+                "locks.csv", "monitor-waits.csv"), entries.keySet());
+        assertEquals(3, entries.get("captures.csv").lines().count());
+        assertEquals(9, entries.get("threads.csv").lines().count());
+        assertTrue(entries.get("findings.csv").contains("\"blocked-1-1\",\"BLOCKED_THREAD\",1,\"1-1\""));
+        assertTrue(entries.get("recurring-waits.csv").contains(",2,2,\"1, 2\""));
+        assertTrue(entries.get("stack-frames.csv").contains("1,\"1-1\",1,\"example.Worker.run(Worker.java:12)\""));
+        assertTrue(entries.get("locks.csv").contains("1,\"1-1\",\"waiting to lock\",\"0x42\""));
+        assertTrue(entries.get("monitor-waits.csv").contains("\"blocked-1-1\",1,\"1-1\",\"worker-blocked\",\"0x42\""));
     }
 
     @Test

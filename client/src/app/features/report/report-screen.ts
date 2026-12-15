@@ -4,7 +4,7 @@ import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { catchError, firstValueFrom, map, of, Subject, switchMap, timer } from 'rxjs';
 
-import { AnalysisApi, apiError, Report, ThreadDetail, ThreadPage } from '../../api/analysis-api';
+import { AnalysisApi, apiError, Report, ReportExportFormat, reportExportError, ThreadDetail, ThreadPage } from '../../api/analysis-api';
 import { FindingCard } from './finding-card';
 import { UploadScreen } from '../upload/upload-screen';
 
@@ -54,6 +54,8 @@ export class ReportScreen implements OnInit {
   readonly extending = signal(false);
   readonly expiryMessage = signal('');
   readonly expiryError = signal('');
+  readonly exporting = signal(false);
+  readonly exportError = signal('');
   readonly error = signal('');
   readonly threads = signal<ThreadPage | null>(null);
   readonly threadsBusy = signal(false);
@@ -104,6 +106,34 @@ export class ReportScreen implements OnInit {
 
   async ngOnInit() {
     await this.refreshReport();
+  }
+
+  openExport(dialog: HTMLDialogElement) {
+    this.exportError.set('');
+    dialog.showModal();
+  }
+
+  async exportReport(format: ReportExportFormat, dialog: HTMLDialogElement) {
+    const report = this.report();
+    if (!report || this.exporting() || !this.secondsRemaining()) return;
+    this.exporting.set(true);
+    this.exportError.set('');
+    try {
+      const blob = await firstValueFrom(this.api.exportReport(report.analysisId, format));
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `dumpythread-analysis-${report.analysisId}.${format}`;
+      document.body.append(link);
+      link.click();
+      link.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      dialog.close();
+    } catch (error) {
+      this.exportError.set(await reportExportError(error));
+    } finally {
+      this.exporting.set(false);
+    }
   }
 
   openAddDumps(dialog: HTMLDialogElement) {

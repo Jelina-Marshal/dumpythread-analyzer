@@ -1,5 +1,7 @@
 package com.dumpythread.analyzer.api;
 
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.Arrays;
 import java.util.List;
@@ -12,10 +14,13 @@ import com.dumpythread.analyzer.analysis.AnalysisReport.DumpReceipt;
 import com.dumpythread.analyzer.analysis.AnalysisReport.Finding;
 import com.dumpythread.analyzer.analysis.AnalysisReport.RecurringWait;
 import com.dumpythread.analyzer.analysis.AnalysisReportStore;
+import com.dumpythread.analyzer.model.DumpAnalysis;
 import com.dumpythread.analyzer.model.DumpAnalysis.ThreadDetails;
 import com.dumpythread.analyzer.recommendations.FindingSuggestionService;
 import com.dumpythread.analyzer.recommendations.FindingSuggestionService.Suggestion;
 import org.springframework.http.CacheControl;
+import org.springframework.http.ContentDisposition;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -30,6 +35,8 @@ import org.springframework.web.server.ResponseStatusException;
 @RestController
 @RequestMapping(AnalysisUploadConstants.PATH + "/{analysisId}")
 public class AnalysisReadController {
+    private static final MediaType CSV = new MediaType("text", "csv", StandardCharsets.UTF_8);
+    private static final MediaType ZIP = MediaType.parseMediaType("application/zip");
     private final AnalysisReportStore reports;
     private final FindingSuggestionService suggestions;
 
@@ -40,14 +47,42 @@ public class AnalysisReadController {
 
     @GetMapping
     public ResponseEntity<ReportSummary> report(@PathVariable UUID analysisId) {
+        return privateResponse(summarize(reports.get(analysisId)));
+    }
+
+    @GetMapping(path = "/export", produces = MediaType.APPLICATION_JSON_VALUE)
+    public ResponseEntity<ReportExport> export(@PathVariable UUID analysisId) {
         AnalysisReport report = reports.get(analysisId);
+        String filename = "dumpythread-analysis-" + analysisId + ".json";
+        return download(filename, MediaType.APPLICATION_JSON)
+                .body(new ReportExport(summarize(report), report.dumps()));
+    }
+
+    @GetMapping(path = "/export/threads", produces = "text/csv")
+    public ResponseEntity<String> exportThreads(@PathVariable UUID analysisId) {
+        AnalysisReport report = reports.get(analysisId);
+        return download("dumpythread-threads-" + analysisId + ".csv", CSV).body(ReportCsvExport.threads(report));
+    }
+
+    @GetMapping(path = "/export/csv", produces = "application/zip")
+    public ResponseEntity<byte[]> exportCsvArchive(@PathVariable UUID analysisId) throws IOException {
+        AnalysisReport report = reports.get(analysisId);
+        return download("dumpythread-analysis-" + analysisId + ".zip", ZIP).body(ReportCsvExport.archive(report));
+    }
+
+    private static ResponseEntity.BodyBuilder download(String filename, MediaType contentType) {
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).contentType(contentType)
+                .header(HttpHeaders.CONTENT_DISPOSITION, ContentDisposition.attachment().filename(filename).build().toString());
+    }
+
+    private static ReportSummary summarize(AnalysisReport report) {
         List<String> limitations = List.of(
                 "Thread and lock details depend on what the capture includes.",
                 "A BLOCKED state describes the capture instant. It does not establish duration or root cause.",
                 "Deadlock findings require an explicit JVM summary or a cycle in captured monitor waits and ownership.");
-        return privateResponse(new ReportSummary(analysisId, "COMPLETE", report.expiresAt(), report.receipts(),
+        return new ReportSummary(report.analysisId(), "COMPLETE", report.expiresAt(), report.receipts(),
                 (int) threadsIn(report).count(), report.findings(), limitations, report.duplicatesSkipped(),
-                report.recurringWaits()));
+                report.recurringWaits());
     }
 
     @PostMapping(path = "/extend-expiry", consumes = MediaType.APPLICATION_JSON_VALUE)
@@ -114,6 +149,8 @@ public class AnalysisReadController {
                                 int duplicatesSkipped, List<RecurringWait> recurringWaits) {}
 
     public record ThreadPage(int page, int size, int total, List<ThreadSummary> items) {}
+
+    public record ReportExport(ReportSummary summary, List<DumpAnalysis> captures) {}
 
     public record ReportExpiry(Instant expiresAt) {}
 

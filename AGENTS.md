@@ -35,6 +35,9 @@
 - `POST /api/analyses/{analysisId}/extend-expiry` with an empty JSON object adds 30 minutes to the current expiry of an available report and returns the updated `expiresAt`.
 - The analyzer reports captured BLOCKED states, links unambiguous monitor acquisition waits to captured owners within each dump, and reports explicit JVM deadlocks or monitor cycles supported by the captured ownership data. Suggestions provide guidance based on the finding. Verified source-line fixes are pending source matching.
 - The report prioritizes deadlocks and highlights recurring monitor waits across distinct captures with matching thread identity, monitor address, and top stack frame. Compare dumps from the same JVM when interpreting these matches.
+- `GET /api/analyses/{analysisId}/export` downloads JSON with the report summary and the parsed captures, including full thread stacks and recorded locks and waits.
+- `GET /api/analyses/{analysisId}/export/threads` downloads a CSV with one row per captured thread, including its state, top stack frame, and any linked blocked monitor and owner.
+- `GET /api/analyses/{analysisId}/export/csv` downloads a ZIP with separate CSV files for captures, threads, findings, recurring waits, stack frames, locks, and monitor ownership evidence.
 
 ## Proposed server APIs
 
