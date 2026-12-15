@@ -32,6 +32,7 @@
 - Results live in memory for up to 30 minutes by default. Set `dumpythread.reports.retention` to change the expiry. The server retains up to eight reports and evicts the oldest when full. Expired or evicted IDs return HTTP 404. Each dump is limited to 2,500 threads and 25,000 combined stack and lock entries.
 - `POST /api/analyses/{analysisId}/extend-expiry` with an empty JSON object adds 30 minutes to the current expiry of an available report and returns the updated `expiresAt`.
 - The analyzer reports captured BLOCKED states, links unambiguous monitor acquisition waits to captured owners within each dump, and reports explicit JVM deadlocks or monitor cycles supported by the captured ownership data. Suggestions provide guidance based on the finding. Verified source-line fixes are pending source matching.
+- The report prioritizes deadlocks and highlights recurring monitor waits across distinct captures with matching thread identity, monitor address, and top stack frame. Compare dumps from the same JVM when interpreting these matches.
 
 ## Proposed server APIs
 

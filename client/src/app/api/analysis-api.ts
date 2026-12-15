@@ -41,7 +41,15 @@ export interface Report extends UploadReceipt {
   expiresAt: string;
   threadCount: number;
   findings: Finding[];
+  recurringWaits?: RecurringWait[];
   limitations: string[];
+}
+
+interface RecurringWait {
+  threadName: string;
+  monitor: string;
+  topFrame: string;
+  parts: number[];
 }
 
 interface ThreadSummary {

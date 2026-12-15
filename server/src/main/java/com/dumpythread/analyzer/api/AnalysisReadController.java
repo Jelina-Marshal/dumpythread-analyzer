@@ -10,6 +10,7 @@ import java.util.stream.Stream;
 import com.dumpythread.analyzer.analysis.AnalysisReport;
 import com.dumpythread.analyzer.analysis.AnalysisReport.DumpReceipt;
 import com.dumpythread.analyzer.analysis.AnalysisReport.Finding;
+import com.dumpythread.analyzer.analysis.AnalysisReport.RecurringWait;
 import com.dumpythread.analyzer.analysis.AnalysisReportStore;
 import com.dumpythread.analyzer.model.DumpAnalysis.ThreadDetails;
 import com.dumpythread.analyzer.recommendations.FindingSuggestionService;
@@ -45,7 +46,8 @@ public class AnalysisReadController {
                 "A BLOCKED state describes the capture instant. It does not establish duration or root cause.",
                 "Deadlock findings require an explicit JVM summary or a cycle in captured monitor waits and ownership.");
         return privateResponse(new ReportSummary(analysisId, "COMPLETE", report.expiresAt(), report.receipts(),
-                (int) threadsIn(report).count(), report.findings(), limitations, report.duplicatesSkipped()));
+                (int) threadsIn(report).count(), report.findings(), limitations, report.duplicatesSkipped(),
+                report.recurringWaits()));
     }
 
     @PostMapping(path = "/extend-expiry", consumes = MediaType.APPLICATION_JSON_VALUE)
@@ -109,7 +111,7 @@ public class AnalysisReadController {
 
     public record ReportSummary(UUID analysisId, String status, Instant expiresAt, List<DumpReceipt> dumps,
                                 int threadCount, List<Finding> findings, List<String> limitations,
-                                int duplicatesSkipped) {}
+                                int duplicatesSkipped, List<RecurringWait> recurringWaits) {}
 
     public record ThreadPage(int page, int size, int total, List<ThreadSummary> items) {}
 

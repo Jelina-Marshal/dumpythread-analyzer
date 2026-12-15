@@ -178,6 +178,41 @@ class AnalysisControllersTest {
     }
 
     @Test
+    void prioritizesLaterDeadlocksAndCountsOnlyDistinctMatchingCaptures() throws Exception {
+        String capture = DUMP_HEADER + """
+                "worker" #21 prio=5
+                   java.lang.Thread.State: BLOCKED (on object monitor)
+                        at example.Worker.run(Worker.java:12)
+                        - waiting to lock <0x42>
+                """;
+        String withDeadlock = capture + """
+
+                Found one Java-level deadlock:
+                Found 1 deadlock.
+                """;
+        String location = mvc.perform(multipart(PATH)
+                        .file(dump("first.txt", capture))
+                        .file(dump("duplicate.txt", capture))
+                        .file(dump("different-frame.txt", capture.replace("Worker.java:12", "Worker.java:13")))
+                        .file(dump("latest.txt", withDeadlock)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.duplicatesSkipped").value(1))
+                .andReturn().getResponse().getHeader("Location");
+
+        mvc.perform(get(location))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.dumps.length()").value(3))
+                .andExpect(jsonPath("$.findings[0].kind").value("JVM_REPORTED_DEADLOCK"))
+                .andExpect(jsonPath("$.findings[0].part").value(4))
+                .andExpect(jsonPath("$.recurringWaits.length()").value(1))
+                .andExpect(jsonPath("$.recurringWaits[0].threadName").value("worker"))
+                .andExpect(jsonPath("$.recurringWaits[0].monitor").value("0x42"))
+                .andExpect(jsonPath("$.recurringWaits[0].parts.length()").value(2))
+                .andExpect(jsonPath("$.recurringWaits[0].parts[0]").value(1))
+                .andExpect(jsonPath("$.recurringWaits[0].parts[1]").value(4));
+    }
+
+    @Test
     void leavesTheOwnerUnknownWhenRecordsConflictOrShowAnObjectWait() throws Exception {
         String location = upload(DUMP_HEADER + """
                 "worker" #21 prio=5

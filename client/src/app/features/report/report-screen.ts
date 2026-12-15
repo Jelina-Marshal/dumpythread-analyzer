@@ -23,6 +23,12 @@ export class ReportScreen implements OnInit {
   private readonly route = inject(ActivatedRoute);
   private readonly id = this.route.snapshot.paramMap.get('id') ?? '';
   readonly report = signal<Report | null>(null);
+  readonly deadlocks = computed(() => (this.report()?.findings ?? []).filter(
+    finding => finding.kind === 'JVM_REPORTED_DEADLOCK' || finding.kind === 'MONITOR_DEADLOCK',
+  ));
+  readonly otherFindings = computed(() => (this.report()?.findings ?? []).filter(
+    finding => finding.kind !== 'JVM_REPORTED_DEADLOCK' && finding.kind !== 'MONITOR_DEADLOCK',
+  ));
   private readonly now = signal(Date.now());
   readonly secondsRemaining = computed(() => {
     const report = this.report();

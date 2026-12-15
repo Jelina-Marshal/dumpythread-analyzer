@@ -2,6 +2,7 @@ package com.dumpythread.analyzer.analysis;
 
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.UUID;
 
@@ -34,7 +35,12 @@ public record AnalysisReport(UUID analysisId, Instant expiresAt, List<DumpAnalys
                 }
             }
         }
+        findings.sort(Comparator.comparing(finding -> "BLOCKED_THREAD".equals(finding.kind())));
         return new AnalysisReport(id, expiresAt, List.copyOf(dumps), List.copyOf(findings), duplicatesSkipped);
+    }
+
+    public List<RecurringWait> recurringWaits() {
+        return RecurringMonitorWaits.find(dumps, findings);
     }
 
     public List<DumpReceipt> receipts() {
@@ -62,6 +68,8 @@ public record AnalysisReport(UUID analysisId, Instant expiresAt, List<DumpAnalys
 
     public record MonitorWait(String waiterThreadId, String waiterName, String monitor, String ownerThreadId,
                               String ownerName, String ownerTopFrame) {}
+
+    public record RecurringWait(String threadName, String monitor, String topFrame, List<Integer> parts) {}
 
     public record DumpReceipt(int part, Format format, long sizeBytes, String captureTime, int threadCount,
                               int threadsMissingState, int threadsWithLockRecords, long findingCount) {}
