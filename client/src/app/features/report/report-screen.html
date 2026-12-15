@@ -25,7 +25,7 @@
       @for (finding of data.findings; track finding.findingId) {
         <app-finding-card [analysisId]="data.analysisId" [finding]="finding" />
       } @empty {
-        <p>No blocked threads or JVM-reported deadlocks were identified in these captures.</p>
+        <p>No blocked threads or deadlocks were identified in these captures.</p>
         <p class="muted">
           If the issue persists, capture two to four thread dumps from the same JVM a few seconds apart
           while the issue is happening. Upload them together to see whether the same threads show up

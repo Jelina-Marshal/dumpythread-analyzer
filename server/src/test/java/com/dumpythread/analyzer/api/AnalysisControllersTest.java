@@ -115,6 +115,69 @@ class AnalysisControllersTest {
     }
 
     @Test
+    void identifiesAMonitorCycleAndExposesTheOwnersCapturedFrame() throws Exception {
+        String location = upload(DUMP_HEADER + """
+                "worker-a" #21 prio=5
+                   java.lang.Thread.State: BLOCKED (on object monitor)
+                        at example.Worker.first(Worker.java:12)
+                        - waiting to lock <0x2>
+                        - locked <0x1>
+
+                "worker-b" #22 prio=5
+                   java.lang.Thread.State: BLOCKED (on object monitor)
+                        at example.Worker.second(Worker.java:24)
+                        - waiting to lock <0x1>
+                        - locked <0x2>
+                """);
+
+        mvc.perform(get(location))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.findings.length()").value(3))
+                .andExpect(jsonPath("$.findings[0].kind").value("MONITOR_DEADLOCK"))
+                .andExpect(jsonPath("$.findings[0].monitorWaits.length()").value(2))
+                .andExpect(jsonPath("$.findings[1].monitorWaits[0].ownerThreadId").value("1-2"))
+                .andExpect(jsonPath("$.findings[1].monitorWaits[0].ownerTopFrame")
+                        .value("example.Worker.second(Worker.java:24)"));
+
+        mvc.perform(get(location + "/findings/monitor-deadlock-1-1/suggestion"))
+                .andExpect(status().isOk());
+    }
+
+    @Test
+    void leavesTheOwnerUnknownWhenRecordsConflictOrShowAnObjectWait() throws Exception {
+        String location = upload(DUMP_HEADER + """
+                "worker" #21 prio=5
+                   java.lang.Thread.State: BLOCKED (on object monitor)
+                        - waiting to lock <0x1>
+
+                "possible-owner-a" #22 prio=5
+                   java.lang.Thread.State: RUNNABLE
+                        - locked <0x1>
+
+                "possible-owner-b" #23 prio=5
+                   java.lang.Thread.State: RUNNABLE
+                        - locked <0x1>
+
+                "blocked-on-released-monitor" #24 prio=5
+                   java.lang.Thread.State: BLOCKED (on object monitor)
+                        - waiting to lock <0x2>
+
+                "object-waiter" #25 prio=5
+                   java.lang.Thread.State: WAITING (on object monitor)
+                        - waiting on <0x2>
+                        - locked <0x2>
+                """);
+
+        mvc.perform(get(location))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.findings.length()").value(2))
+                .andExpect(jsonPath("$.findings[0].monitorWaits[0].monitor").value("0x1"))
+                .andExpect(jsonPath("$.findings[0].monitorWaits[0].ownerThreadId").doesNotExist())
+                .andExpect(jsonPath("$.findings[1].monitorWaits[0].monitor").value("0x2"))
+                .andExpect(jsonPath("$.findings[1].monitorWaits[0].ownerThreadId").doesNotExist());
+    }
+
+    @Test
     void returnsACompleteReportForAValidDumpWithNoFindings() throws Exception {
         String location = upload(DUMP_HEADER + """
                 "worker" #21 prio=5

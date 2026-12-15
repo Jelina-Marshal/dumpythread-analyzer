@@ -8,6 +8,7 @@ public class FindingSuggestionService {
     public Suggestion suggest(Finding finding) {
         String guidance = switch (finding.kind()) {
             case "JVM_REPORTED_DEADLOCK" -> "Review the locks in the JVM deadlock report and establish a consistent acquisition order.";
+            case "MONITOR_DEADLOCK" -> "Trace the monitor cycle through the participating threads and establish a consistent acquisition order.";
             case "BLOCKED_THREAD" -> "Inspect the waiting monitor and its owner if captured. Compare repeat dumps before treating the wait as persistent.";
             default -> throw new IllegalArgumentException("Unsupported finding kind.");
         };

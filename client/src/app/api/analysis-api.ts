@@ -13,6 +13,16 @@ export interface Finding {
   part: number;
   threadId: string | null;
   evidence: string;
+  monitorWaits?: MonitorWait[];
+}
+
+interface MonitorWait {
+  waiterThreadId: string;
+  waiterName: string;
+  monitor: string;
+  ownerThreadId: string | null;
+  ownerName: string | null;
+  ownerTopFrame: string | null;
 }
 
 interface UploadReceipt {

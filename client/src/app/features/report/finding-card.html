@@ -1,7 +1,7 @@
 <article class="finding-card" [class.deadlock]="deadlock()">
   <div class="finding-header">
     <div>
-      <div class="finding-meta"><span class="pill" [class.critical]="deadlock()">{{ deadlock() ? 'JVM reported' : 'Observed' }}</span> Dump {{ finding().part }}</div>
+      <div class="finding-meta"><span class="pill" [class.critical]="deadlock()">{{ jvmReported() ? 'JVM reported' : 'Observed' }}</span> Dump {{ finding().part }}</div>
       <h3>{{ title() }}</h3>
     </div>
     <button type="button" class="button prompt-preview" [attr.aria-expanded]="open()" (click)="togglePrompt()">
@@ -9,6 +9,21 @@
     </button>
   </div>
   <p>{{ finding().evidence }}</p>
+  @if (finding().monitorWaits?.length) {
+    <ul class="lock-list">
+      @for (wait of finding().monitorWaits; track wait.waiterThreadId) {
+        <li>
+          <strong>{{ wait.waiterName }}</strong> waits to acquire <code>{{ wait.monitor }}</code>.
+          @if (wait.ownerThreadId) {
+            The monitor is held by <strong>{{ wait.ownerName || 'an unnamed thread' }}</strong>.
+            @if (wait.ownerTopFrame) { <br />Owner top frame <code>{{ wait.ownerTopFrame }}</code> }
+          } @else {
+            Owner unavailable in this capture.
+          }
+        </li>
+      }
+    </ul>
+  }
   @if (open()) {
     <div class="prompt-box">
       @if (loading()) { <p role="status">Preparing prompt…</p> }

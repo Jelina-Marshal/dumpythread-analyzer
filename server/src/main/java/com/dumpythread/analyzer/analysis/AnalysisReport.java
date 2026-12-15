@@ -14,14 +14,23 @@ public record AnalysisReport(UUID analysisId, Instant expiresAt, List<DumpAnalys
     public static AnalysisReport create(UUID id, Instant expiresAt, List<DumpAnalysis> dumps, int duplicatesSkipped) {
         List<Finding> findings = new ArrayList<>();
         for (DumpAnalysis dump : dumps) {
+            MonitorWaitGraph graph = new MonitorWaitGraph(dump.threads());
             if (dump.deadlockSummary() != null) {
                 findings.add(new Finding("deadlock-" + dump.part(), "JVM_REPORTED_DEADLOCK", dump.part(),
-                        null, dump.deadlockSummary()));
+                        null, dump.deadlockSummary(), List.of()));
+            } else {
+                for (List<MonitorWait> cycle : graph.cycles()) {
+                    findings.add(new Finding("monitor-deadlock-" + cycle.getFirst().waiterThreadId(),
+                            "MONITOR_DEADLOCK", dump.part(), null,
+                            "Captured monitor ownership and acquisition waits form a cycle.", cycle));
+                }
             }
             for (ThreadDetails thread : dump.threads()) {
                 if ("BLOCKED".equals(thread.state())) {
+                    MonitorWait wait = graph.waitFor(thread.threadId());
                     findings.add(new Finding("blocked-" + thread.threadId(), "BLOCKED_THREAD", dump.part(),
-                            thread.threadId(), "Thread state was BLOCKED at capture."));
+                            thread.threadId(), "Thread state was BLOCKED at capture.",
+                            wait == null ? List.of() : List.of(wait)));
                 }
             }
         }
@@ -32,7 +41,11 @@ public record AnalysisReport(UUID analysisId, Instant expiresAt, List<DumpAnalys
         return dumps.stream().map(dump -> new DumpReceipt(dump.part(), dump.format(), dump.sizeBytes())).toList();
     }
 
-    public record Finding(String findingId, String kind, int part, String threadId, String evidence) {}
+    public record Finding(String findingId, String kind, int part, String threadId, String evidence,
+                          List<MonitorWait> monitorWaits) {}
+
+    public record MonitorWait(String waiterThreadId, String waiterName, String monitor, String ownerThreadId,
+                              String ownerName, String ownerTopFrame) {}
 
     public record DumpReceipt(int part, Format format, long sizeBytes) {}
 }
