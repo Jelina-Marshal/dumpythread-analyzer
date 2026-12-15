@@ -9,7 +9,13 @@
     <form #uploadPanel class="panel upload-panel" (submit)="$event.preventDefault(); analyze()">
       @if (!analysisId()) {
         <canvas [uploadThreadBackground]="uploadPanel" aria-hidden="true"></canvas>
-        <h2>Thread Dumps</h2>
+        <div class="upload-heading">
+          <h2>Thread Dumps</h2>
+          <button class="button secondary" type="button" [disabled]="busy()" (click)="trySampleAnalysis()">
+            @if (sampling()) { <span class="loading-spinner" aria-hidden="true"></span> }
+            {{ sampling() ? 'Analyzing Sample…' : 'Try Sample Analysis' }}
+          </button>
+        </div>
       } @else if (reportUnavailable()) {
         <p class="muted" role="status">The original report is no longer available. Upload the earlier dumps again with any new ones to compare them.</p>
       } @else if (slotsLeft() === 0) {
@@ -41,10 +47,10 @@
         <div class="form-footer">
           <span class="muted">{{ files().length }} of {{ available }} {{ available === 1 ? 'file' : 'files' }} selected</span>
           <button class="button primary" type="submit" [disabled]="!files().length || busy() || checkingReport()">
-            @if (busy() || checkingReport()) {
+            @if ((busy() && !sampling()) || checkingReport()) {
               <span class="loading-spinner" aria-hidden="true"></span>
             }
-            {{ busy() ? 'Analyzing…' : checkingReport() ? 'Checking report…' : analysisId() && !reportUnavailable() ? 'Add to Analysis' : 'Analyze dumps' }}
+            {{ busy() && !sampling() ? 'Analyzing…' : checkingReport() ? 'Checking report…' : analysisId() && !reportUnavailable() ? 'Add to Analysis' : 'Analyze dumps' }}
           </button>
         </div>
       }

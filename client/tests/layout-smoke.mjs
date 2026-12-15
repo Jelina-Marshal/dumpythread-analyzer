@@ -177,6 +177,14 @@ try {
   }
   await evaluate(`document.querySelector('.report-expiry .add-dumps-trigger').click()`);
   await until(`document.querySelector('.add-dumps-dialog [role=status]')?.textContent.includes('This analysis is full') && !document.querySelector('.add-dumps-dialog input[type=file]')`);
+  await cdp('Page.navigate', { url: base + '/' });
+  await until(`!![...document.querySelectorAll('.upload-heading button')].find(button => button.textContent.trim() === 'Try Sample Analysis')`);
+  await evaluate(`document.querySelector('.upload-heading button').click()`);
+  await until(`location.pathname.startsWith('/reports/')
+    && document.querySelector('.finding-card.deadlock h3')?.textContent.trim() === 'Monitor Deadlock'
+    && document.querySelector('.recurring-waits li')?.textContent.includes('2 of 2 analyzed captures')`);
+  await evaluate(`document.querySelector('.finding-card.deadlock .prompt-preview').click()`);
+  await until(`document.querySelector('.finding-card.deadlock textarea')?.value.includes('sample-deadlock-a')`);
   console.log('Passed dialog focus and keyboard indicator, thread chevron, prompt preview, pagination and tip alignment checks.');
   console.table(results);
   if (results.some(({ width, viewport, iconLeft, gutter, overflow }) =>

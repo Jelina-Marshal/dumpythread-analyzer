@@ -5,6 +5,7 @@ import { Router } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 
 import { AnalysisApi, apiError } from '../../api/analysis-api';
+import { sampleDumps } from './sample-dumps';
 import { UploadThreadBackground } from './upload-thread-background';
 import { DUMP_EXTENSIONS, MAX_FILE_BYTES, MAX_FILE_MIB, MAX_FILES } from './upload.constants';
 
@@ -21,6 +22,7 @@ export class UploadScreen implements OnInit {
   readonly files = signal<File[]>([]);
   readonly error = signal('');
   readonly busy = signal(false);
+  readonly sampling = signal(false);
   readonly checkingReport = signal(false);
   readonly reportUnavailable = signal(false);
   private readonly usedSlots = signal<number | null>(null);
@@ -66,10 +68,24 @@ export class UploadScreen implements OnInit {
   async analyze() {
     if (this.busy() || this.checkingReport() || this.slotsLeft() === 0 || !this.files().length) return;
     const targetReport = this.reportUnavailable() ? null : this.analysisId();
+    await this.submit(this.files(), targetReport);
+  }
+
+  async trySampleAnalysis() {
+    if (this.busy()) return;
+    this.sampling.set(true);
+    try {
+      await this.submit(sampleDumps(), null);
+    } finally {
+      this.sampling.set(false);
+    }
+  }
+
+  private async submit(files: File[], targetReport: string | null) {
     this.busy.set(true);
     this.error.set('');
     try {
-      const receipt = await firstValueFrom(this.api.upload(this.files(), targetReport));
+      const receipt = await firstValueFrom(this.api.upload(files, targetReport));
       if (this.analysisId()) {
         this.uploaded.emit(receipt.analysisId);
       } else {

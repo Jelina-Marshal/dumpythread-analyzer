@@ -53,6 +53,8 @@ code { font-size: .9em; overflow-wrap: anywhere; }
 .upload-panel, .section-panel { padding: clamp(16px, 4vw, 26px); }
 .upload-content { margin-inline: clamp(8px, 4vw, 72px); display: grid; gap: 20px; grid-template-columns: minmax(0, 1fr); }
 .upload-panel h2, .section-panel h2 { margin-bottom: 16px; }
+.upload-heading { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px 12px; margin-bottom: 16px; }
+.upload-heading h2 { margin-bottom: 0; }
 .section-panel > p + p { margin-top: 5px; }
 
 .dropzone { border: 2px dashed #a7b9cc; border-radius: 11px; background: #f5f8fb; padding: 25px 14px; display: grid; justify-items: center; gap: 12px; text-align: center; }
