@@ -178,6 +178,39 @@ class AnalysisControllersTest {
     }
 
     @Test
+    void reportsCaptureTimeAndEvidenceCoveragePerDump() throws Exception {
+        String location = mvc.perform(multipart(PATH)
+                        .file(dump("hotspot.txt", "2026-12-15 09:30:00\n" + THREADS))
+                        .file(dump("jcmd.txt", """
+                                42
+                                2026-12-15T04:00:01Z
+                                25
+
+                                #21 "worker" BLOCKED
+                                    at example.Worker.run(Worker.java:12)
+                                    - waiting to lock <0x42>
+                                """))
+                        .file(dump("jcmd.json", """
+                                {"threadDump":{"time":"2026-12-15T04:00:02Z","threadContainers":[
+                                  {"threads":[{"tid":21,"name":"worker","stack":[]}]}
+                                ]}}
+                                """)))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getHeader("Location");
+
+        mvc.perform(get(location))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.dumps[0].captureTime").value("2026-12-15 09:30:00"))
+                .andExpect(jsonPath("$.dumps[0].threadCount").value(4))
+                .andExpect(jsonPath("$.dumps[0].findingCount").value(1))
+                .andExpect(jsonPath("$.dumps[1].captureTime").value("2026-12-15T04:00:01Z"))
+                .andExpect(jsonPath("$.dumps[1].threadsWithLockRecords").value(1))
+                .andExpect(jsonPath("$.dumps[2].captureTime").value("2026-12-15T04:00:02Z"))
+                .andExpect(jsonPath("$.dumps[2].threadsMissingState").value(1))
+                .andExpect(jsonPath("$.dumps[2].threadsWithLockRecords").value(0));
+    }
+
+    @Test
     void returnsACompleteReportForAValidDumpWithNoFindings() throws Exception {
         String location = upload(DUMP_HEADER + """
                 "worker" #21 prio=5
@@ -188,6 +221,8 @@ class AnalysisControllersTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("COMPLETE"))
                 .andExpect(jsonPath("$.threadCount").value(1))
+                .andExpect(jsonPath("$.dumps[0].captureTime").doesNotExist())
+                .andExpect(jsonPath("$.dumps[0].findingCount").value(0))
                 .andExpect(jsonPath("$.findings").isEmpty());
     }
 

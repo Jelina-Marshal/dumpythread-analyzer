@@ -120,9 +120,22 @@
       <h2>Capture details</h2>
       <ul class="captures">
         @for (dump of data.dumps; track dump.part) {
-          <li><strong>Dump {{ dump.part }}</strong><span>{{ formatLabel(dump.format) }} · {{ dump.sizeBytes / 1024 | number:'1.1-1' }} KiB</span></li>
+          <li>
+            <strong>Dump {{ dump.part }}</strong>
+            <span>{{ formatLabel(dump.format) }} · {{ dump.sizeBytes / 1024 | number:'1.1-1' }} KiB</span>
+            <span>
+              @if (dump.captureTime) {
+                Captured {{ dump.captureTime }}{{ dump.format === 'HOTSPOT_THREAD_PRINT' ? ' (time zone unavailable)' : '' }}
+              } @else {
+                Capture time unavailable
+              }
+            </span>
+            <span>Threads {{ dump.threadCount }} · Findings {{ dump.findingCount }}</span>
+            <span>{{ dump.threadsMissingState }} without a recorded state · {{ dump.threadsWithLockRecords }} with lock or wait records</span>
+          </li>
         }
       </ul>
+      <p class="muted">Lock counts reflect the records present in each capture.</p>
       <details class="limits">
         <summary><span class="disclosure-marker" aria-hidden="true"></span>What this report can establish</summary>
         <ul>@for (limit of data.limitations; track limit) { <li>{{ limit }}</li> }</ul>

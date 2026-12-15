@@ -5,6 +5,11 @@ export interface DumpReceipt {
   part: number;
   format: string;
   sizeBytes: number;
+  captureTime: string | null;
+  threadCount: number;
+  threadsMissingState: number;
+  threadsWithLockRecords: number;
+  findingCount: number;
 }
 
 export interface Finding {

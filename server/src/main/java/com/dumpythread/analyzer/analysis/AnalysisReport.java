@@ -38,7 +38,23 @@ public record AnalysisReport(UUID analysisId, Instant expiresAt, List<DumpAnalys
     }
 
     public List<DumpReceipt> receipts() {
-        return dumps.stream().map(dump -> new DumpReceipt(dump.part(), dump.format(), dump.sizeBytes())).toList();
+        return dumps.stream().map(this::receipt).toList();
+    }
+
+    private DumpReceipt receipt(DumpAnalysis dump) {
+        int missingStates = 0;
+        int recordedLocks = 0;
+        for (ThreadDetails thread : dump.threads()) {
+            if (thread.state() == null || thread.state().isBlank()) {
+                missingStates++;
+            }
+            if (!thread.locks().isEmpty()) {
+                recordedLocks++;
+            }
+        }
+        long findingCount = findings.stream().filter(finding -> finding.part() == dump.part()).count();
+        return new DumpReceipt(dump.part(), dump.format(), dump.sizeBytes(), dump.captureTime(),
+                dump.threads().size(), missingStates, recordedLocks, findingCount);
     }
 
     public record Finding(String findingId, String kind, int part, String threadId, String evidence,
@@ -47,5 +63,6 @@ public record AnalysisReport(UUID analysisId, Instant expiresAt, List<DumpAnalys
     public record MonitorWait(String waiterThreadId, String waiterName, String monitor, String ownerThreadId,
                               String ownerName, String ownerTopFrame) {}
 
-    public record DumpReceipt(int part, Format format, long sizeBytes) {}
+    public record DumpReceipt(int part, Format format, long sizeBytes, String captureTime, int threadCount,
+                              int threadsMissingState, int threadsWithLockRecords, long findingCount) {}
 }

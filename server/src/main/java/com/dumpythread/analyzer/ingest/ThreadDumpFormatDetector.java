@@ -3,7 +3,11 @@ package com.dumpythread.analyzer.ingest;
 import java.nio.ByteBuffer;
 import java.nio.charset.CharacterCodingException;
 import java.nio.charset.StandardCharsets;
+import java.time.Instant;
+import java.time.LocalDateTime;
+import java.time.format.DateTimeParseException;
 import java.util.Arrays;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 import org.springframework.http.HttpStatus;
@@ -18,10 +22,12 @@ import tools.jackson.databind.json.JsonMapper;
 @Component
 public class ThreadDumpFormatDetector {
     private static final Pattern HOTSPOT_HEADER = Pattern.compile("^Full thread dump ", Pattern.MULTILINE);
+    private static final Pattern HOTSPOT_CAPTURE_TIME = Pattern.compile(
+            "^(\\d{4}-\\d{2}-\\d{2} \\d{2}:\\d{2}:\\d{2})\\RFull thread dump ", Pattern.MULTILINE);
     private static final Pattern HOTSPOT_THREAD = Pattern.compile(
             "^\"[^\\r\\n]*\"[ \\t]+(?:#\\d+\\b|[^\\r\\n]*\\btid=0x)", Pattern.MULTILINE);
     private static final Pattern JCMD_PLAIN_PREAMBLE = Pattern.compile(
-            "\\A\\d+\\R\\d{4}-\\d{2}-\\d{2}T[^\\r\\n]+\\R[^\\r\\n]+\\R");
+            "\\A\\d+\\R(\\d{4}-\\d{2}-\\d{2}T[^\\r\\n]+)\\R[^\\r\\n]+\\R");
     private static final Pattern JCMD_PLAIN_THREAD = Pattern.compile(
             "^#\\d+[ \\t]+\"[^\\r\\n]*\"", Pattern.MULTILINE);
 
@@ -50,13 +56,14 @@ public class ThreadDumpFormatDetector {
         }
         if (HOTSPOT_HEADER.matcher(text).find()) {
             if (HOTSPOT_THREAD.matcher(text).find()) {
-                return new DetectedDump(Format.HOTSPOT_THREAD_PRINT, text, null);
+                return new DetectedDump(Format.HOTSPOT_THREAD_PRINT, text, null, hotspotCaptureTime(text));
             }
             throw invalid("The HotSpot header is present, but no thread records were found.");
         }
-        if (JCMD_PLAIN_PREAMBLE.matcher(text).find()) {
+        Matcher preamble = JCMD_PLAIN_PREAMBLE.matcher(text);
+        if (preamble.find()) {
             if (JCMD_PLAIN_THREAD.matcher(text).find()) {
-                return new DetectedDump(Format.JCMD_THREAD_DUMP_TEXT, text, null);
+                return new DetectedDump(Format.JCMD_THREAD_DUMP_TEXT, text, null, instantCaptureTime(preamble.group(1)));
             }
             throw invalid("The jcmd text header is present, but no thread records were found.");
         }
@@ -69,7 +76,8 @@ public class ThreadDumpFormatDetector {
             throw unsupported("The JSON does not contain a jcmd thread dump.");
         }
 
-        JsonNode containers = root.path("threadDump").path("threadContainers");
+        JsonNode dump = root.path("threadDump");
+        JsonNode containers = dump.path("threadContainers");
         if (!containers.isArray()) {
             throw invalid("The jcmd JSON dump is missing its thread containers.");
         }
@@ -87,7 +95,31 @@ public class ThreadDumpFormatDetector {
         if (!foundThread) {
             throw invalid("The JSON dump contains no thread records.");
         }
-        return new DetectedDump(Format.JCMD_THREAD_DUMP_JSON, null, containers);
+        JsonNode time = dump.path("time");
+        return new DetectedDump(Format.JCMD_THREAD_DUMP_JSON, null, containers,
+                time.isString() ? instantCaptureTime(time.asString()) : null);
+    }
+
+    private static String hotspotCaptureTime(String text) {
+        Matcher match = HOTSPOT_CAPTURE_TIME.matcher(text);
+        if (!match.find()) {
+            return null;
+        }
+        try {
+            String time = match.group(1);
+            LocalDateTime.parse(time.replace(' ', 'T'));
+            return time;
+        } catch (DateTimeParseException ex) {
+            return null;
+        }
+    }
+
+    private static String instantCaptureTime(String text) {
+        try {
+            return Instant.parse(text).toString();
+        } catch (DateTimeParseException ex) {
+            return null;
+        }
     }
 
     private JsonNode readJson(String text) {
@@ -150,7 +182,7 @@ public class ThreadDumpFormatDetector {
         return new ResponseStatusException(HttpStatus.UNSUPPORTED_MEDIA_TYPE, detail);
     }
 
-    public record DetectedDump(Format format, String text, JsonNode containers) {}
+    public record DetectedDump(Format format, String text, JsonNode containers, String captureTime) {}
 
     public enum Format {
         HOTSPOT_THREAD_PRINT,

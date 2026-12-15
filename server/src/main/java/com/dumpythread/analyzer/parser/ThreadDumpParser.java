@@ -33,7 +33,8 @@ public class ThreadDumpParser {
         } else {
             parseText(dump, builder);
         }
-        return new DumpAnalysis(part, dump.format(), sizeBytes, List.copyOf(builder.threads), builder.deadlockSummary);
+        return new DumpAnalysis(part, dump.format(), sizeBytes, List.copyOf(builder.threads),
+                builder.deadlockSummary, dump.captureTime());
     }
 
     private void parseText(DetectedDump dump, DumpBuilder builder) {
