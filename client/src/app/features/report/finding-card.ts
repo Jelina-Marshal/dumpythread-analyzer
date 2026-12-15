@@ -14,9 +14,9 @@ export class FindingCard {
   readonly jvmReported = computed(() => this.finding().kind === 'JVM_REPORTED_DEADLOCK');
   readonly deadlock = computed(() => this.jvmReported() || this.finding().kind === 'MONITOR_DEADLOCK');
   readonly title = computed(() => {
-    if (this.jvmReported()) return 'JVM-reported deadlock';
-    if (this.deadlock()) return 'Monitor deadlock';
-    return this.finding().kind === 'BLOCKED_THREAD' ? 'Thread blocked on a monitor' : 'Thread dump finding';
+    if (this.jvmReported()) return 'JVM-Reported Deadlock';
+    if (this.deadlock()) return 'Monitor Deadlock';
+    return this.finding().kind === 'BLOCKED_THREAD' ? 'Thread Blocked on a Monitor' : 'Thread Dump Finding';
   });
   readonly suggestion = signal<Suggestion | null>(null);
   readonly prompt = signal('');

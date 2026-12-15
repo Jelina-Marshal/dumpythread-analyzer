@@ -1,13 +1,17 @@
 <section class="report-layout">
   <div class="intro">
-    <h1>Analysis report</h1>
+    <h1>Analysis Report</h1>
     @if (report(); as data) {
       <div class="report-expiry">
         <p>Available until {{ data.expiresAt | date:'short' }} unless evicted sooner.</p>
         @if (showExpiryControls()) {
           <span class="expiry-countdown" role="timer">{{ countdown() }} remaining</span>
           <button class="expiry-extend" type="button" [disabled]="extending()" (click)="extendExpiry()">
-            <span aria-hidden="true">↻</span>
+            @if (extending()) {
+              <span class="loading-spinner" aria-hidden="true"></span>
+            } @else {
+              <span aria-hidden="true">↻</span>
+            }
             <em>{{ extending() ? 'Extending…' : 'Add 30 min' }}</em>
           </button>
         } @else if (!secondsRemaining()) {
@@ -28,9 +32,9 @@
       <a class="button primary" routerLink="/">Upload new dumps</a>
     </div>
   } @else if (report(); as data) {
-    <dl class="stats" aria-label="Analysis summary">
-      <div><dt>Dumps analyzed</dt><dd>{{ data.dumps.length }}</dd></div>
-      <div><dt>Captured threads</dt><dd>{{ data.threadCount }}</dd></div>
+    <dl class="stats" aria-label="Analysis Summary">
+      <div><dt>Dumps Analyzed</dt><dd>{{ data.dumps.length }}</dd></div>
+      <div><dt>Captured Threads</dt><dd>{{ data.threadCount }}</dd></div>
       <div><dt>Findings</dt><dd>{{ data.findings.length }}</dd></div>
     </dl>
     @if (data.duplicatesSkipped > 0) {
@@ -40,13 +44,13 @@
     @let recurringWaits = data.recurringWaits ?? [];
     @if (deadlocks().length || recurringWaits.length) {
       <section class="panel section-panel">
-        <h2>Top findings</h2>
+        <h2>Top Findings</h2>
         @for (finding of deadlocks(); track finding.findingId) {
           <app-finding-card [analysisId]="data.analysisId" [finding]="finding" />
         }
         @if (recurringWaits.length) {
           <div class="recurring-waits">
-            <h3>Recurring monitor waits</h3>
+            <h3>Recurring Monitor Waits</h3>
             <p class="muted">Compare captures from the same JVM. A match across snapshots does not show how long the thread was blocked between them.</p>
             <ul class="lock-list">
               @for (wait of recurringWaits.slice(0, 5); track $index) {
@@ -68,7 +72,7 @@
     }
     @if (otherFindings().length || !data.findings.length) {
       <section class="panel section-panel">
-        <h2>{{ deadlocks().length || recurringWaits.length ? 'Per-capture findings' : 'Findings' }}</h2>
+        <h2>{{ deadlocks().length || recurringWaits.length ? 'Per-Capture Findings' : 'Findings' }}</h2>
         @for (finding of otherFindings(); track finding.findingId) {
           <app-finding-card [analysisId]="data.analysisId" [finding]="finding" />
         } @empty {
@@ -91,7 +95,7 @@
       <h2>Threads</h2>
       <div class="filters">
         <label class="thread-name-filter">
-          <span>Thread name</span>
+          <span>Thread Name</span>
           <input #name type="search" maxlength="200" placeholder="Search by name" (input)="search(name.value)" />
         </label>
         <button class="button secondary" type="button" aria-haspopup="dialog"
@@ -101,7 +105,7 @@
       </div>
 
       <dialog #stateFilter class="state-filter" aria-labelledby="state-filter-title">
-        <h3 id="state-filter-title" tabindex="-1" autofocus>Filter by state</h3>
+        <h3 id="state-filter-title" tabindex="-1" autofocus>Filter by State</h3>
         <div class="state-options">
           @for (option of states; track option) {
             <label>
@@ -118,7 +122,9 @@
         </div>
       </dialog>
 
-      @if (threadsBusy()) { <p role="status">Loading threads…</p> }
+      @if (threadsBusy()) {
+        <p class="loading-status" role="status"><span class="loading-spinner" aria-hidden="true"></span>Loading threads…</p>
+      }
       @if (threadsError()) {
         <p class="error" role="alert">{{ threadsError() }}</p>
         <button class="button secondary" type="button" (click)="loadThreads()">Retry</button>
@@ -139,16 +145,18 @@
                 <div class="thread-detail">
                   @if (expanded.error) { <p class="error" role="alert">{{ expanded.error }}</p> }
                   @else if (expanded.detail; as selected) {
-                    <h3>Stack trace</h3>
+                    <h3>Stack Trace</h3>
                     @if (selected.stack.length) { <pre>{{ selected.stack.join('\n') }}</pre> }
                     @else { <p>No stack frames were captured.</p> }
-                    <h3>Locks and waits</h3>
+                    <h3>Locks and Waits</h3>
                     <ul class="lock-list">
                       @for (lock of selected.locks; track $index) {
                         <li>{{ lock.kind }} <code>{{ lock.object }}</code></li>
                       } @empty { <li>No lock data was captured.</li> }
                     </ul>
-                  } @else { <p role="status">Loading thread detail…</p> }
+                  } @else {
+                    <p class="loading-status" role="status"><span class="loading-spinner" aria-hidden="true"></span>Loading thread detail…</p>
+                  }
                 </div>
               }
             </li>
@@ -170,7 +178,17 @@
     </section>
 
     <section class="panel section-panel">
-      <h2>Capture details</h2>
+      <div class="capture-heading">
+        <h2>Capture Details</h2>
+        <div class="capture-info">
+          <button type="button" class="capture-info-icon" aria-label="What This Report Can Establish"
+                  aria-describedby="capture-info-content"><span aria-hidden="true">i</span></button>
+          <div class="capture-info-content" id="capture-info-content" role="tooltip">
+            <h3>What This Report Can Establish</h3>
+            <ul>@for (limit of data.limitations; track limit) { <li>{{ limit }}</li> }</ul>
+          </div>
+        </div>
+      </div>
       <ul class="captures">
         @for (dump of data.dumps; track dump.part) {
           <li>
@@ -188,14 +206,10 @@
           </li>
         }
       </ul>
-      <p class="muted">Lock counts reflect the records present in each capture.</p>
-      <details class="limits">
-        <summary><span class="disclosure-marker" aria-hidden="true"></span>What this report can establish</summary>
-        <ul>@for (limit of data.limitations; track limit) { <li>{{ limit }}</li> }</ul>
-      </details>
+      <p class="capture-note"><em>Note:</em> Some captures omit lock and wait data, so this count can be incomplete.</p>
     </section>
   } @else {
-    <p role="status">Loading analysis report…</p>
+    <p class="loading-status" role="status"><span class="loading-spinner" aria-hidden="true"></span>Loading analysis report…</p>
   }
 </section>
 

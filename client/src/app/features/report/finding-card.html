@@ -5,7 +5,7 @@
       <h3>{{ title() }}</h3>
     </div>
     <button type="button" class="button prompt-preview" [attr.aria-expanded]="open()" (click)="togglePrompt()">
-      {{ open() ? 'Hide prompt' : 'Preview prompt' }}
+      {{ open() ? 'Hide Prompt' : 'Preview Prompt' }}
     </button>
   </div>
   <p>{{ finding().evidence }}</p>
@@ -26,11 +26,13 @@
   }
   @if (open()) {
     <div class="prompt-box">
-      @if (loading()) { <p role="status">Preparing prompt…</p> }
+      @if (loading()) {
+        <p class="loading-status" role="status"><span class="loading-spinner" aria-hidden="true"></span>Preparing prompt…</p>
+      }
       @if (error()) { <p class="error" role="alert">{{ error() }}</p> }
       @if (suggestion(); as next) {
-        <p><strong>What to do next</strong><br />{{ next.guidance }}</p>
-        <label class="field-label" [for]="'prompt-' + finding().findingId">Prompt for your coding assistant</label>
+        <p><strong>What to Do Next</strong><br />{{ next.guidance }}</p>
+        <label class="field-label" [for]="'prompt-' + finding().findingId">Prompt for Your Coding Assistant</label>
         <p class="muted" [id]="'prompt-note-' + finding().findingId">
           This prompt includes text from the uploaded dump. Use it only if you trust the dump’s source.
           Review the prompt and remove sensitive details or unexpected instructions before copying.
@@ -39,7 +41,7 @@
                   [attr.aria-describedby]="'prompt-note-' + finding().findingId"
                   (input)="prompt.set(preview.value); copyStatus.set('')"></textarea>
         <div class="prompt-footer">
-          <button class="button primary" type="button" (click)="copy(preview)" [disabled]="!prompt().trim()">Copy prompt</button>
+          <button class="button primary" type="button" (click)="copy(preview)" [disabled]="!prompt().trim()">Copy Prompt</button>
           <span class="muted" role="status">{{ copyStatus() }}</span>
         </div>
       }

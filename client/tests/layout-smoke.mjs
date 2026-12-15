@@ -97,8 +97,17 @@ try {
         assert(await evaluate(`document.activeElement.matches('input[type=checkbox]') && getComputedStyle(document.activeElement).outlineStyle !== 'none'`), 'Keyboard focus ring');
         await evaluate(`document.querySelector('dialog').close()`);
       }
-      assert(await evaluate(`getComputedStyle(document.querySelector('.thread-row .disclosure-marker')).borderLeftWidth
-        === getComputedStyle(document.querySelector('.limits .disclosure-marker')).borderLeftWidth`), 'Consistent disclosure markers');
+      const icon = await evaluate(`(() => {
+        const icon = document.querySelector('.capture-info-icon');
+        icon.scrollIntoView({ block: 'center' });
+        const bounds = icon.getBoundingClientRect();
+        return { x: bounds.x + bounds.width / 2, y: bounds.y + bounds.height / 2 };
+      })()`);
+      await cdp('Input.dispatchMouseEvent', { type: 'mouseMoved', ...icon });
+      await until(`getComputedStyle(document.querySelector('.capture-info-content')).visibility === 'visible'
+        && document.querySelector('.capture-info-content ul').children.length > 0`);
+      await cdp('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 1, y: 1 });
+      await until(`getComputedStyle(document.querySelector('.capture-info-content')).visibility === 'hidden'`);
       closed = await evaluate(`getComputedStyle(document.querySelector('.thread-row .disclosure-marker')).transform`);
       await evaluate(`document.querySelector('.prompt-preview').click()`);
       await until(`!!document.querySelector('.prompt-box textarea')`);

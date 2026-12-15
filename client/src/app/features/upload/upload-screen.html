@@ -1,7 +1,7 @@
 <section [class.upload-layout]="!analysisId()">
   @if (!analysisId()) {
     <div class="intro">
-      <h1>Analyze a thread dump</h1>
+      <h1>Analyze a Thread Dump</h1>
       <p>Find blocked threads, inspect stack traces, and see what to investigate next.</p>
     </div>
   }
@@ -9,7 +9,7 @@
     <form #uploadPanel class="panel upload-panel" (submit)="$event.preventDefault(); analyze()">
       @if (!analysisId()) {
         <canvas [uploadThreadBackground]="uploadPanel" aria-hidden="true"></canvas>
-        <h2>Thread dumps</h2>
+        <h2>Thread Dumps</h2>
       } @else if (reportUnavailable()) {
         <p class="muted" role="status">The original report is no longer available. Upload the earlier dumps again with any new ones to compare them.</p>
       } @else if (slotsLeft() === 0) {
@@ -41,6 +41,9 @@
         <div class="form-footer">
           <span class="muted">{{ files().length }} of {{ available }} {{ available === 1 ? 'file' : 'files' }} selected</span>
           <button class="button primary" type="submit" [disabled]="!files().length || busy() || checkingReport()">
+            @if (busy() || checkingReport()) {
+              <span class="loading-spinner" aria-hidden="true"></span>
+            }
             {{ busy() ? 'Analyzing…' : checkingReport() ? 'Checking report…' : analysisId() && !reportUnavailable() ? 'Add to Analysis' : 'Analyze dumps' }}
           </button>
         </div>
@@ -48,7 +51,7 @@
     </form>
     @if (!analysisId()) {
       <aside class="tip">
-      <strong>Investigating an intermittent hang?</strong>
+      <strong>Investigating an Intermittent Hang?</strong>
       <p>Upload several captures from the same incident to compare thread states. Supported captures include HotSpot <code>Thread.print</code> and <code>jcmd Thread.dump_to_file</code>.</p>
       </aside>
     }
