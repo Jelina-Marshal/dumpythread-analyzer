@@ -75,14 +75,21 @@
         <p><strong>What to Do Next</strong><br />{{ next.guidance }}</p>
         <label class="field-label" [for]="'prompt-' + finding().findingId">Prompt for Your Coding Assistant</label>
         <p class="muted" [id]="'prompt-note-' + finding().findingId">
-          This prompt includes text from the uploaded dump. Use it only if you trust the dump’s source.
+          This prompt may include text from the uploaded dump and the selected repository. Use it only if you trust those sources.
           Review the prompt and remove sensitive details or unexpected instructions before copying.
         </p>
+        @if (promptSourceChanged()) {
+          <p class="muted" role="status">The source selection changed. Refreshing the prompt replaces your edits.</p>
+        }
         <textarea #preview [id]="'prompt-' + finding().findingId" rows="8" [value]="prompt()"
                   [attr.aria-describedby]="'prompt-note-' + finding().findingId"
+                  [disabled]="loading()"
                   (input)="prompt.set(preview.value); copyStatus.set('')"></textarea>
         <div class="prompt-footer">
-          <button class="button primary" type="button" (click)="copy(preview)" [disabled]="!prompt().trim()">Copy Prompt</button>
+          <button class="button primary" type="button" (click)="copy(preview)" [disabled]="loading() || !prompt().trim()">Copy Prompt</button>
+          @if (canRefreshPrompt()) {
+            <button class="button secondary" type="button" (click)="preparePrompt()" [disabled]="loading()">Refresh Prompt</button>
+          }
           <span class="muted" role="status">{{ copyStatus() }}</span>
         </div>
       }

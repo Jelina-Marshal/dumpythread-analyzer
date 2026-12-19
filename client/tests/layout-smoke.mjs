@@ -183,6 +183,13 @@ try {
   await until(`location.pathname.startsWith('/reports/')
     && document.querySelector('.finding-card.deadlock h3')?.textContent.trim() === 'Monitor Deadlock'
     && document.querySelector('.recurring-waits li')?.textContent.includes('2 of 2 analyzed captures')`);
+  await evaluate(`document.querySelector('.finding-card.deadlock .prompt-preview').click()`);
+  await until(`(() => {
+    const prompt = document.querySelector('.finding-card.deadlock textarea')?.value ?? '';
+    return prompt.includes('example/SampleWorker.java:23') && prompt.includes('> 23 |')
+      && prompt.includes('synchronized (secondLock)') && prompt.includes('consistent acquisition order')
+      && !document.querySelector('.finding-card.deadlock .finding-source');
+  })()`);
   await evaluate(`document.querySelector('.finding-card.deadlock .source-preview').click()`);
   await until(`document.querySelectorAll('.finding-card.deadlock .matched-source-line').length === 2
     && document.querySelector('.finding-card.deadlock .finding-source')?.textContent.includes('consistent acquisition order')`);
@@ -190,8 +197,11 @@ try {
     const lines = [...block.querySelectorAll('.source-line')].map(line => line.getBoundingClientRect());
     return lines.every((line, index) => index === 0 || Math.abs(line.top - lines[index - 1].bottom) < 1);
   })`), 'Source preview keeps adjacent lines close together');
-  await evaluate(`document.querySelector('.finding-card.deadlock .prompt-preview').click()`);
-  await until(`document.querySelector('.finding-card.deadlock textarea')?.value.includes('example/SampleWorker.java:23')`);
+  await evaluate(`(() => {
+    const textarea = document.querySelector('.finding-card.deadlock textarea');
+    textarea.value += '\\nUser note for investigation.';
+    textarea.dispatchEvent(new Event('input', { bubbles: true }));
+  })()`);
   await evaluate(`[...document.querySelectorAll('.report-actions button')].find(button => button.textContent.trim() === 'Connect Repository').click()`);
   await until(`document.querySelector('.source-dialog').open`);
   await evaluate(`document.querySelector('.source-form-header button').click()`);
@@ -205,6 +215,9 @@ try {
   await until(`!document.querySelector('.source-dialog').open
     && [...document.querySelectorAll('.intro [role=status]')].some(status =>
       status.textContent.includes('apache/commons-lang') && status.textContent.includes('View Source'))`);
+  assert(await evaluate(`document.querySelector('.finding-card.deadlock textarea').value.includes('User note for investigation.')
+    && document.querySelector('.finding-card.deadlock .prompt-footer').textContent.includes('Refresh Prompt')`),
+    'Changing the repository preserves prompt edits until the user refreshes');
   console.log('Passed dialog focus and keyboard indicator, thread chevron, prompt preview, pagination and tip alignment checks.');
   console.table(results);
   if (results.some(({ width, viewport, iconLeft, gutter, overflow }) =>
