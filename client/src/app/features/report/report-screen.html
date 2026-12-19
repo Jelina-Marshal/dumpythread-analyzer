@@ -109,7 +109,8 @@
         </button>
       </div>
 
-      <dialog #stateFilter class="state-filter" aria-labelledby="state-filter-title">
+      <dialog #stateFilter class="state-filter" aria-labelledby="state-filter-title" closedby="any"
+              (click)="dismissOnBackdrop($event, stateFilter)">
         <h3 id="state-filter-title" tabindex="-1" autofocus>Filter by State</h3>
         <div class="state-options">
           @for (option of states; track option) {
@@ -218,7 +219,8 @@
   }
 </section>
 
-<dialog #exportDialog class="export-dialog" aria-labelledby="export-title"
+<dialog #exportDialog class="export-dialog" aria-labelledby="export-title" closedby="any"
+        (click)="dismissOnBackdrop($event, exportDialog)"
         (cancel)="exporting() && $event.preventDefault()">
   <div class="dialog-header">
     <h2 id="export-title" tabindex="-1" autofocus>Export Report</h2>
@@ -249,13 +251,14 @@
   }
 </dialog>
 
-<dialog #addDumpsDialog class="add-dumps-dialog" aria-labelledby="add-dumps-title"
+<dialog #addDumpsDialog class="add-dumps-dialog" aria-labelledby="add-dumps-title" closedby="any"
+        (click)="dismissOnBackdrop($event, addDumpsDialog)"
         (cancel)="cancelAddDumps($event)" (close)="!addDumpsDialog.open && addingDumps.set(false)">
   <div class="dialog-header">
     <h2 id="add-dumps-title" tabindex="-1" autofocus>Add Dumps</h2>
-    <button class="text-button" type="button" [disabled]="dumpUpload()?.busy()" (click)="addDumpsDialog.close()">Cancel</button>
   </div>
   @if (addingDumps() && report(); as data) {
-    <app-upload-screen [analysisId]="data.analysisId" (uploaded)="finishAddDumps($event, addDumpsDialog)" />
+    <app-upload-screen [analysisId]="data.analysisId" (uploaded)="finishAddDumps($event, addDumpsDialog)"
+                       (cancelled)="addDumpsDialog.close()" />
   }
 </dialog>

@@ -7,6 +7,7 @@
   }
   <div [class.upload-content]="!analysisId()">
     <form #uploadPanel class="panel upload-panel" (submit)="$event.preventDefault(); analyze()">
+      @let available = slotsLeft() ?? maxFiles;
       @if (!analysisId()) {
         <canvas [uploadThreadBackground]="uploadPanel" aria-hidden="true"></canvas>
         <div class="upload-heading">
@@ -22,7 +23,6 @@
         <p class="muted" role="status">This analysis is full. All {{ maxFiles }} slots are used.</p>
       }
       @if (slotsLeft() !== 0) {
-        @let available = slotsLeft() ?? maxFiles;
         <div class="dropzone" [class.dragging]="dragging()" (dragover)="$event.preventDefault(); dragging.set(!busy())"
              (dragleave)="dragging.set(false)" (drop)="drop($event)">
           <div class="upload-symbol" aria-hidden="true">⇧</div>
@@ -44,16 +44,25 @@
           </ul>
         }
         @if (error()) { <p class="error" role="alert">{{ error() }}</p> }
-        <div class="form-footer">
-          <span class="muted">{{ files().length }} of {{ available }} {{ available === 1 ? 'file' : 'files' }} selected</span>
-          <button class="button primary" type="submit" [disabled]="!files().length || busy() || checkingReport()">
-            @if ((busy() && !sampling()) || checkingReport()) {
-              <span class="loading-spinner" aria-hidden="true"></span>
-            }
-            {{ busy() && !sampling() ? 'Analyzing…' : checkingReport() ? 'Checking report…' : analysisId() && !reportUnavailable() ? 'Add to Analysis' : 'Analyze dumps' }}
-          </button>
-        </div>
       }
+      <div class="form-footer">
+        @if (slotsLeft() !== 0) {
+          <span class="muted">{{ files().length }} of {{ available }} {{ available === 1 ? 'file' : 'files' }} selected</span>
+        }
+        <div class="upload-actions">
+          @if (slotsLeft() !== 0) {
+            <button class="button primary" type="submit" [disabled]="!files().length || busy() || checkingReport()">
+              @if ((busy() && !sampling()) || checkingReport()) {
+                <span class="loading-spinner" aria-hidden="true"></span>
+              }
+              {{ busy() && !sampling() ? 'Analyzing…' : checkingReport() ? 'Checking report…' : analysisId() && !reportUnavailable() ? 'Add to Analysis' : 'Analyze dumps' }}
+            </button>
+          }
+          @if (analysisId()) {
+            <button class="text-button" type="button" [disabled]="busy()" (click)="cancelled.emit()">Cancel</button>
+          }
+        </div>
+      </div>
     </form>
     @if (!analysisId()) {
       <aside class="tip">

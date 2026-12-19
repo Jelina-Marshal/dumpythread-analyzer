@@ -19,6 +19,7 @@ export class UploadScreen implements OnInit {
   private readonly router = inject(Router);
   readonly analysisId = input<string | null>(null);
   readonly uploaded = output<string>();
+  readonly cancelled = output<void>();
   readonly files = signal<File[]>([]);
   readonly error = signal('');
   readonly busy = signal(false);

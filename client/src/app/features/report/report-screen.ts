@@ -113,6 +113,17 @@ export class ReportScreen implements OnInit {
     dialog.showModal();
   }
 
+  dismissOnBackdrop(event: MouseEvent, dialog: HTMLDialogElement) {
+    if ('closedBy' in HTMLDialogElement.prototype || event.target !== dialog) return;
+
+    const bounds = dialog.getBoundingClientRect();
+    const outside = event.clientX < bounds.left || event.clientX >= bounds.right
+      || event.clientY < bounds.top || event.clientY >= bounds.bottom;
+    if (outside && dialog.dispatchEvent(new Event('cancel', { cancelable: true }))) {
+      dialog.close();
+    }
+  }
+
   async exportReport(format: ReportExportFormat, dialog: HTMLDialogElement) {
     const report = this.report();
     if (!report || this.exporting() || !this.secondsRemaining()) return;

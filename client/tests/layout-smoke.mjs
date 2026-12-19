@@ -154,7 +154,7 @@ try {
   await until(`document.querySelector('.pagination span')?.textContent.trim() === 'Page 2 of 2' && document.querySelector('.pagination button:last-child').disabled`);
   await evaluate(`document.querySelector('.report-expiry .add-dumps-trigger').click()`);
   await until(`document.querySelector('.add-dumps-dialog').open && location.href === ${JSON.stringify(multiPath)}`);
-  await evaluate(`document.querySelector('.add-dumps-dialog .dialog-header button').click()`);
+  await evaluate(`document.querySelector('.add-dumps-dialog .upload-actions button[type="button"]').click()`);
   await until(`!document.querySelector('.add-dumps-dialog').open && !document.querySelector('.add-dumps-dialog app-upload-screen') && location.href === ${JSON.stringify(multiPath)}`);
   const selectFollowUp = threadId => `(() => {
     const picker = document.querySelector('input[type=file]');
