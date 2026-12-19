@@ -90,7 +90,9 @@ export class UploadScreen implements OnInit {
       if (this.analysisId()) {
         this.uploaded.emit(receipt.analysisId);
       } else {
-        await this.router.navigate(['/reports', receipt.analysisId]);
+        await this.router.navigate(['/reports', receipt.analysisId], {
+          queryParams: this.sampling() ? { sample: 'true' } : undefined,
+        });
       }
     } catch (error) {
       this.handleUploadError(error, 'The dump could not be analyzed.', targetReport);

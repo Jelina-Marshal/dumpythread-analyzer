@@ -1,7 +1,13 @@
 import { Component, computed, inject, input, signal } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 
-import { AnalysisApi, apiError, Finding, Suggestion, ThreadDetail } from '../../api/analysis-api';
+import { AnalysisApi, apiError, Finding, FindingSource, SourceConnection, Suggestion, ThreadDetail } from '../../api/analysis-api';
+
+interface SourcePreview {
+  connection: SourceConnection;
+  report?: FindingSource;
+  error?: string;
+}
 
 @Component({
   selector: 'app-finding-card',
@@ -11,6 +17,12 @@ export class FindingCard {
   private readonly api = inject(AnalysisApi);
   readonly analysisId = input.required<string>();
   readonly finding = input.required<Finding>();
+  readonly sourceConnection = input<SourceConnection | null>(null);
+  private readonly sourcePreview = signal<SourcePreview | null>(null);
+  readonly visibleSource = computed(() => {
+    const preview = this.sourcePreview();
+    return preview?.connection === this.sourceConnection() ? preview : null;
+  });
   readonly jvmReported = computed(() => this.finding().kind === 'JVM_REPORTED_DEADLOCK');
   readonly deadlock = computed(() => this.jvmReported() || this.finding().kind === 'MONITOR_DEADLOCK');
   readonly title = computed(() => {
@@ -24,6 +36,26 @@ export class FindingCard {
   readonly loading = signal(false);
   readonly error = signal('');
   readonly copyStatus = signal('');
+
+  async toggleSource() {
+    const connection = this.sourceConnection();
+    if (!connection) return;
+    if (this.visibleSource()) {
+      this.sourcePreview.set(null);
+      return;
+    }
+
+    const pending: SourcePreview = { connection };
+    this.sourcePreview.set(pending);
+    let preview: SourcePreview;
+    try {
+      const report = await firstValueFrom(this.api.findingSource(this.analysisId(), this.finding().findingId, connection));
+      preview = { connection, report };
+    } catch (error) {
+      preview = { connection, error: apiError(error, 'The source preview could not be loaded.') };
+    }
+    if (this.sourcePreview() === pending) this.sourcePreview.set(preview);
+  }
 
   async togglePrompt() {
     if (this.open()) {
@@ -43,7 +75,7 @@ export class FindingCard {
         this.loadThread(finding.kind === 'BLOCKED_THREAD' ? finding.monitorWaits?.[0]?.ownerThreadId ?? null : null),
       ]);
       this.suggestion.set(suggestion);
-      this.prompt.set(buildPrompt(this.title(), finding, suggestion, thread, owner));
+      this.prompt.set(buildPrompt(this.title(), finding, suggestion, thread, owner, this.visibleSource()?.report));
     } catch (error) {
       this.error.set(apiError(error, 'The prompt could not be prepared. Reopen it to try again.'));
     } finally {
@@ -74,6 +106,7 @@ export class FindingCard {
 
 function buildPrompt(
   title: string, finding: Finding, suggestion: Suggestion, thread: ThreadDetail | null, owner: ThreadDetail | null,
+  source?: FindingSource,
 ) {
   const context = thread ? [
     `Thread: ${thread.name || '(unnamed)'} · State: ${thread.state ?? 'Unavailable'}`,
@@ -103,6 +136,10 @@ function buildPrompt(
     ...(owner?.stack.length ? [
       'Captured monitor owner stack frames (up to 8):',
       ...owner.stack.slice(0, 8).map(frame => '  ' + frame),
+    ] : []),
+    ...(source?.matches.length ? [
+      `Source reference: ${source.source}`,
+      ...source.matches.map(match => `  ${match.role}: ${match.path}:${match.line}${match.url ? ' · ' + match.url : ''}`),
     ] : []),
     `Suggested investigation: ${suggestion.guidance}`,
     `Limitation: ${suggestion.limitation}`,

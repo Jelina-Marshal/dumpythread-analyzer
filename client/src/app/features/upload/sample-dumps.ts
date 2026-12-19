@@ -4,25 +4,25 @@ const MONITOR_WAIT = `
 "sample-lock-owner" #21 prio=5
    java.lang.Thread.State: TIMED_WAITING (sleeping)
         at java.lang.Thread.sleep(Thread.java:509)
-        at example.SampleWorker.holdLock(SampleWorker.java:24)
+        at example.SampleWorker.holdLock(SampleWorker.java:11)
         - locked <0x42> (a java.lang.Object)
 
 "sample-blocked-worker" #22 prio=5
    java.lang.Thread.State: BLOCKED (on object monitor)
-        at example.SampleWorker.useLock(SampleWorker.java:38)
+        at example.SampleWorker.useLock(SampleWorker.java:16)
         - waiting to lock <0x42> (a java.lang.Object)
 `;
 
 const DEADLOCK = `
 "sample-deadlock-a" #23 prio=5
    java.lang.Thread.State: BLOCKED (on object monitor)
-        at example.SampleWorker.acquireSecond(SampleWorker.java:51)
+        at example.SampleWorker.acquireSecond(SampleWorker.java:23)
         - waiting to lock <0x52> (a java.lang.Object)
         - locked <0x51> (a java.lang.Object)
 
 "sample-deadlock-b" #24 prio=5
    java.lang.Thread.State: BLOCKED (on object monitor)
-        at example.SampleWorker.acquireFirst(SampleWorker.java:67)
+        at example.SampleWorker.acquireFirst(SampleWorker.java:31)
         - waiting to lock <0x51> (a java.lang.Object)
         - locked <0x52> (a java.lang.Object)
 `;

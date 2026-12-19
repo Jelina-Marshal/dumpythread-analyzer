@@ -80,6 +80,23 @@ export interface Suggestion {
 
 export type ReportExportFormat = 'json' | 'zip';
 
+export type SourceConnection = { sample: true }
+  | { sample: false; repository: string; commit: string; sourceRoot: string };
+
+export interface FindingSource {
+  source: string;
+  sample: boolean;
+  matches: {
+    threadName: string;
+    role: string;
+    path: string;
+    line: number;
+    url: string | null;
+    excerpt: { number: number; text: string }[];
+    suggestion: string;
+  }[];
+}
+
 @Injectable({ providedIn: 'root' })
 export class AnalysisApi {
   private readonly http = inject(HttpClient);
@@ -116,6 +133,10 @@ export class AnalysisApi {
 
   suggestion(id: string, findingId: string) {
     return this.http.get<Suggestion>(this.url(id, 'findings', findingId, 'suggestion'));
+  }
+
+  findingSource(id: string, findingId: string, connection: SourceConnection) {
+    return this.http.get<FindingSource>(this.url(id, 'findings', findingId, 'source'), { params: connection });
   }
 
   private url(...segments: string[]) {

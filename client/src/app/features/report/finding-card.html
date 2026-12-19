@@ -4,9 +4,16 @@
       <div class="finding-meta"><span class="pill" [class.critical]="deadlock()">{{ jvmReported() ? 'JVM reported' : 'Observed' }}</span> Dump {{ finding().part }}</div>
       <h3>{{ title() }}</h3>
     </div>
-    <button type="button" class="button prompt-preview" [attr.aria-expanded]="open()" (click)="togglePrompt()">
-      {{ open() ? 'Hide Prompt' : 'Preview Prompt' }}
-    </button>
+    <div class="finding-actions">
+      @if (sourceConnection()) {
+        <button type="button" class="button secondary source-preview" [attr.aria-expanded]="!!visibleSource()" (click)="toggleSource()">
+          {{ visibleSource() ? 'Hide Source' : 'View Source' }}
+        </button>
+      }
+      <button type="button" class="button prompt-preview" [attr.aria-expanded]="open()" (click)="togglePrompt()">
+        {{ open() ? 'Hide Prompt' : 'Preview Prompt' }}
+      </button>
+    </div>
   </div>
   <p>{{ finding().evidence }}</p>
   @if (finding().monitorWaits?.length) {
@@ -23,6 +30,40 @@
         </li>
       }
     </ul>
+  }
+  @if (visibleSource(); as preview) {
+    <div class="finding-source">
+      @if (preview.report; as source) {
+        <p class="muted source-origin">{{ source.source }}</p>
+        @for (match of source.matches; track $index) {
+          <div class="source-match">
+            <h4>{{ match.role }} · {{ match.threadName || 'Unnamed thread' }}</h4>
+            @if (match.url) {
+              <a [href]="match.url" target="_blank" rel="noopener noreferrer"><code>{{ match.path }}:{{ match.line }}</code></a>
+            } @else {
+              <code>{{ match.path }}:{{ match.line }}</code>
+            }
+            <div class="source-code" role="group" aria-label="Source excerpt">
+              <code>
+                @for (line of match.excerpt; track line.number) {
+                  <span class="source-line" [class.matched-source-line]="line.number === match.line">
+                    <span class="source-line-number">{{ line.number }}</span>
+                    <span class="source-line-text">{{ line.text || ' ' }}</span>
+                  </span>
+                }
+              </code>
+            </div>
+            <p><strong>Suggested Investigation</strong><br />{{ match.suggestion }}</p>
+          </div>
+        } @empty {
+          <p>No source line matched the available stack frames. Check the deployed commit and Java source root, or use the captured stack in Preview Prompt.</p>
+        }
+      } @else if (preview.error) {
+        <p class="error" role="alert">{{ preview.error }}</p>
+      } @else {
+        <p class="loading-status" role="status"><span class="loading-spinner" aria-hidden="true"></span>Loading source…</p>
+      }
+    </div>
   }
   @if (open()) {
     <div class="prompt-box">

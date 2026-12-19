@@ -183,8 +183,28 @@ try {
   await until(`location.pathname.startsWith('/reports/')
     && document.querySelector('.finding-card.deadlock h3')?.textContent.trim() === 'Monitor Deadlock'
     && document.querySelector('.recurring-waits li')?.textContent.includes('2 of 2 analyzed captures')`);
+  await evaluate(`document.querySelector('.finding-card.deadlock .source-preview').click()`);
+  await until(`document.querySelectorAll('.finding-card.deadlock .matched-source-line').length === 2
+    && document.querySelector('.finding-card.deadlock .finding-source')?.textContent.includes('consistent acquisition order')`);
+  assert(await evaluate(`[...document.querySelectorAll('.source-code')].every(block => {
+    const lines = [...block.querySelectorAll('.source-line')].map(line => line.getBoundingClientRect());
+    return lines.every((line, index) => index === 0 || Math.abs(line.top - lines[index - 1].bottom) < 1);
+  })`), 'Source preview keeps adjacent lines close together');
   await evaluate(`document.querySelector('.finding-card.deadlock .prompt-preview').click()`);
-  await until(`document.querySelector('.finding-card.deadlock textarea')?.value.includes('sample-deadlock-a')`);
+  await until(`document.querySelector('.finding-card.deadlock textarea')?.value.includes('example/SampleWorker.java:23')`);
+  await evaluate(`[...document.querySelectorAll('.report-actions button')].find(button => button.textContent.trim() === 'Connect Repository').click()`);
+  await until(`document.querySelector('.source-dialog').open`);
+  await evaluate(`document.querySelector('.source-form-header button').click()`);
+  assert(await evaluate(`(() => {
+    const dialog = document.querySelector('.source-dialog');
+    const [repository, commit, root] = dialog.querySelectorAll('input');
+    return dialog.open && repository.value === 'apache/commons-lang' && /^[a-f0-9]{40}$/.test(commit.value)
+      && root.value === 'src/main/java' && document.querySelector('.source-origin').textContent.includes('Bundled Sample Source');
+  })()`), 'Sample values fill the form without changing the active repository');
+  await evaluate(`document.querySelector('.source-form button[type=submit]').click()`);
+  await until(`!document.querySelector('.source-dialog').open
+    && [...document.querySelectorAll('.intro [role=status]')].some(status =>
+      status.textContent.includes('apache/commons-lang') && status.textContent.includes('View Source'))`);
   console.log('Passed dialog focus and keyboard indicator, thread chevron, prompt preview, pagination and tip alignment checks.');
   console.table(results);
   if (results.some(({ width, viewport, iconLeft, gutter, overflow }) =>

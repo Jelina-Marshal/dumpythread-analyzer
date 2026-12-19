@@ -4,7 +4,7 @@ import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { catchError, firstValueFrom, map, of, Subject, switchMap, timer } from 'rxjs';
 
-import { AnalysisApi, apiError, Report, ReportExportFormat, reportExportError, ThreadDetail, ThreadPage } from '../../api/analysis-api';
+import { AnalysisApi, apiError, Report, ReportExportFormat, reportExportError, SourceConnection, ThreadDetail, ThreadPage } from '../../api/analysis-api';
 import { FindingCard } from './finding-card';
 import { UploadScreen } from '../upload/upload-screen';
 
@@ -14,6 +14,11 @@ const FORMAT_NAMES: Record<string, string> = {
   JCMD_THREAD_DUMP_JSON: 'jcmd JSON',
 };
 const EXPIRY_WARNING_SECONDS = 10 * 60;
+const SAMPLE_REPOSITORY = {
+  repository: 'apache/commons-lang',
+  commit: '31d874d6fdbe1c581da2e1d76e3330e2e4d6ec8a',
+  sourceRoot: 'src/main/java',
+};
 
 interface ExpandedThread {
   detail?: ThreadDetail;
@@ -30,6 +35,9 @@ export class ReportScreen implements OnInit {
   private readonly router = inject(Router);
   private get id() { return this.route.snapshot.paramMap.get('id') ?? ''; }
   readonly report = signal<Report | null>(null);
+  readonly sourceConnection = signal<SourceConnection | null>(
+    this.route.snapshot.queryParamMap.get('sample') === 'true' ? { sample: true } : null,
+  );
   readonly addingDumps = signal(false);
   readonly dumpUpload = viewChild(UploadScreen);
   readonly deadlocks = computed(() => (this.report()?.findings ?? []).filter(
@@ -124,6 +132,17 @@ export class ReportScreen implements OnInit {
     }
   }
 
+  connectRepository(repository: string, commit: string, sourceRoot: string, dialog: HTMLDialogElement) {
+    this.sourceConnection.set({ sample: false, repository: repository.trim(), commit: commit.trim(), sourceRoot: sourceRoot.trim() });
+    dialog.close();
+  }
+
+  fillSampleRepository(repository: HTMLInputElement, commit: HTMLInputElement, sourceRoot: HTMLInputElement) {
+    repository.value = SAMPLE_REPOSITORY.repository;
+    commit.value = SAMPLE_REPOSITORY.commit;
+    sourceRoot.value = SAMPLE_REPOSITORY.sourceRoot;
+  }
+
   async exportReport(format: ReportExportFormat, dialog: HTMLDialogElement) {
     const report = this.report();
     if (!report || this.exporting() || !this.secondsRemaining()) return;
@@ -160,6 +179,7 @@ export class ReportScreen implements OnInit {
     dialog.close();
     if (analysisId !== this.id) {
       await this.router.navigate(['/reports', analysisId]);
+      this.sourceConnection.set(null);
       this.name = '';
       this.selectedStates.set([]);
     }

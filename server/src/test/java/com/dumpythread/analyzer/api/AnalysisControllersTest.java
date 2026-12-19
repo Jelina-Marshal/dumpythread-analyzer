@@ -15,6 +15,8 @@ import com.dumpythread.analyzer.analysis.AnalysisReportStore;
 import com.dumpythread.analyzer.ingest.ThreadDumpFormatDetector;
 import com.dumpythread.analyzer.parser.ThreadDumpParser;
 import com.dumpythread.analyzer.recommendations.FindingSuggestionService;
+import com.dumpythread.analyzer.source.FindingSourceService;
+import com.dumpythread.analyzer.source.RepositorySource;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.MediaType;
@@ -61,8 +63,53 @@ class AnalysisControllersTest {
         mvc = MockMvcBuilders.standaloneSetup(
                 new AnalysisUploadController(new ThreadDumpFormatDetector(JsonMapper.builder().build()),
                         new ThreadDumpParser(), reports),
-                new AnalysisReadController(reports, new FindingSuggestionService()))
+                new AnalysisReadController(reports, new FindingSuggestionService()),
+                new FindingSourceController(reports, new FindingSourceService(new RepositorySource())))
                 .build();
+    }
+
+    @Test
+    void linksTheSampleWaiterAndOwnerToMatchingSourceLines() throws Exception {
+        String capture = DUMP_HEADER + """
+                "owner" #21 prio=5
+                   java.lang.Thread.State: TIMED_WAITING (sleeping)
+                        at java.base@25/java.lang.Thread.sleep(Thread.java:509)
+                        at example.SampleWorker.holdLock(SampleWorker.java:11)
+                        - locked <0x42>
+
+                "waiter" #22 prio=5
+                   java.lang.Thread.State: BLOCKED (on object monitor)
+                        at example.SampleWorker.useLock(SampleWorker.java:16)
+                        - waiting to lock <0x42>
+                """;
+        String location = upload(capture);
+        mvc.perform(get(location + "/findings/blocked-1-2/source").param("sample", "true"))
+                .andExpect(status().isOk())
+                .andExpect(header().string("Cache-Control", "no-store"))
+                .andExpect(jsonPath("$.sample").value(true))
+                .andExpect(jsonPath("$.matches.length()").value(2))
+                .andExpect(jsonPath("$.matches[0].path").value("example/SampleWorker.java"))
+                .andExpect(jsonPath("$.matches[0].line").value(16))
+                .andExpect(jsonPath("$.matches[0].excerpt[3].text", containsString("synchronized (workLock)")))
+                .andExpect(jsonPath("$.matches[1].role").value("Monitor Owner"))
+                .andExpect(jsonPath("$.matches[1].line").value(11))
+                .andExpect(jsonPath("$.matches[1].suggestion", containsString("sleep")));
+
+        String changed = upload(capture.replace("holdLock(SampleWorker.java:11)", "holdLock(SampleWorker.java:23)")
+                .replace("useLock(SampleWorker.java:16)", "useLock(SampleWorker.java:11)"));
+        mvc.perform(get(changed + "/findings/blocked-1-2/source").param("sample", "true"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.matches").isEmpty());
+    }
+
+    @Test
+    void rejectsUnpinnedRepositoriesAndInvalidSourceRoots() throws Exception {
+        String path = upload(THREADS) + "/findings/blocked-1-1/source";
+        mvc.perform(get(path).param("repository", "owner/repo").param("commit", "main"))
+                .andExpect(status().isBadRequest());
+        mvc.perform(get(path).param("repository", "owner/repo").param("commit", "a".repeat(40))
+                        .param("sourceRoot", "../private"))
+                .andExpect(status().isBadRequest());
     }
 
     @Test
