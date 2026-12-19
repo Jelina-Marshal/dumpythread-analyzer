@@ -92,9 +92,14 @@
       </section>
     }
     @if (otherFindings().length || !data.findings.length) {
-      <section class="panel section-panel">
-        <h2>{{ deadlocks().length || recurringWaits.length ? 'Per-Capture Findings' : 'Findings' }}</h2>
-        @for (finding of otherFindings(); track finding.findingId) {
+      <section class="panel section-panel per-capture-findings">
+        <h2 #findingsHeading class="findings-heading" tabindex="-1">
+          {{ deadlocks().length || recurringWaits.length ? 'Per-Capture Findings' : 'Findings' }}
+          @if (findingsPageCount()) {
+            <span class="muted findings-page-label">Page {{ findingsPage() }} of {{ findingsPageCount() }}</span>
+          }
+        </h2>
+        @for (finding of visibleFindings(); track finding.findingId) {
           <app-finding-card [analysisId]="data.analysisId" [finding]="finding" [sourceConnection]="sourceConnection()" />
         } @empty {
           <p>No blocked threads or deadlocks were identified in these captures.</p>
@@ -108,6 +113,24 @@
           } @else {
             <a class="button secondary" routerLink="/">Upload more dumps</a>
           }
+        }
+        @if (findingsPageCount()) {
+          <nav class="pagination findings-pagination" aria-label="Findings pages">
+            <label class="muted findings-page-size">
+              Findings per Page
+              <select #pageSize (change)="changeFindingsPageSize(pageSize.value, findingsHeading)">
+                @for (size of findingsPageSizes; track size) {
+                  <option [value]="size" [selected]="size === findingsPageSize()">{{ size }}</option>
+                }
+              </select>
+            </label>
+            @if (findingsPageCount() > 1) {
+              <button class="button secondary" type="button" [disabled]="findingsPage() <= 1"
+                      (click)="showFindingsPage(findingsPage() - 1, findingsHeading)">Previous</button>
+              <button class="button secondary" type="button" [disabled]="findingsPage() >= findingsPageCount()"
+                      (click)="showFindingsPage(findingsPage() + 1, findingsHeading)">Next</button>
+            }
+          </nav>
         }
       </section>
     }
@@ -186,7 +209,7 @@
         </ul>
         @if (page.total) {
           @let totalPages = pageCount(page);
-          <div class="pagination">
+          <div class="pagination threads-pagination">
             <span class="muted">Page {{ page.page + 1 }} of {{ totalPages }}</span>
             @if (totalPages > 1) {
               <div>

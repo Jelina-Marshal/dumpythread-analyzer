@@ -14,6 +14,7 @@ const FORMAT_NAMES: Record<string, string> = {
   JCMD_THREAD_DUMP_JSON: 'jcmd JSON',
 };
 const EXPIRY_WARNING_SECONDS = 10 * 60;
+const DEFAULT_FINDINGS_PAGE_SIZE = 5;
 const SAMPLE_REPOSITORY = {
   repository: 'apache/commons-lang',
   commit: '31d874d6fdbe1c581da2e1d76e3330e2e4d6ec8a',
@@ -46,6 +47,15 @@ export class ReportScreen implements OnInit {
   readonly otherFindings = computed(() => (this.report()?.findings ?? []).filter(
     finding => finding.kind !== 'JVM_REPORTED_DEADLOCK' && finding.kind !== 'MONITOR_DEADLOCK',
   ));
+  readonly findingsPage = signal(1);
+  readonly findingsPageSizes = [DEFAULT_FINDINGS_PAGE_SIZE, 10, 15, 25, 50];
+  readonly findingsPageSize = signal(DEFAULT_FINDINGS_PAGE_SIZE);
+  readonly findingsPageCount = computed(() => Math.ceil(this.otherFindings().length / this.findingsPageSize()));
+  readonly visibleFindings = computed(() => {
+    const size = this.findingsPageSize();
+    const first = (this.findingsPage() - 1) * size;
+    return this.otherFindings().slice(first, first + size);
+  });
   private readonly now = signal(Date.now());
   readonly secondsRemaining = computed(() => {
     const report = this.report();
@@ -114,6 +124,19 @@ export class ReportScreen implements OnInit {
 
   async ngOnInit() {
     await this.refreshReport();
+  }
+
+  showFindingsPage(page: number, heading: HTMLElement) {
+    this.findingsPage.set(page);
+    heading.focus({ preventScroll: true });
+    heading.scrollIntoView({ block: 'start' });
+  }
+
+  changeFindingsPageSize(size: string, heading: HTMLElement) {
+    const count = Number(size);
+    if (!this.findingsPageSizes.includes(count)) return;
+    this.findingsPageSize.set(count);
+    this.showFindingsPage(1, heading);
   }
 
   openExport(dialog: HTMLDialogElement) {
@@ -188,7 +211,9 @@ export class ReportScreen implements OnInit {
 
   private async refreshReport() {
     try {
-      this.report.set(await firstValueFrom(this.api.report(this.id)));
+      const report = await firstValueFrom(this.api.report(this.id));
+      this.findingsPage.set(1);
+      this.report.set(report);
       this.error.set('');
       this.loadThreads();
     } catch (error) {

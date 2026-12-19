@@ -165,6 +165,11 @@ input, select, textarea { width: 100%; min-height: 40px; padding: 7px 10px; bord
 .recurring-waits { margin-top: 12px; }
 .recurring-waits .lock-list li { margin-block: 8px; overflow-wrap: anywhere; }
 .pagination > div { display: flex; gap: 8px; }
+.findings-heading { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; scroll-margin-block-start: 16px; }
+.findings-page-label { font-weight: 500; }
+.findings-pagination { justify-content: end; }
+.findings-page-size { display: flex; align-items: center; gap: 8px; }
+.findings-page-size select { width: auto; }
 .capture-heading { position: relative; display: flex; align-items: center; gap: 8px; }
 .capture-heading h2 { margin: 0; }
 .capture-info { display: grid; align-self: stretch; place-items: center; }

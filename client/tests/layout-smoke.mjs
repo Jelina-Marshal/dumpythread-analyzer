@@ -88,7 +88,7 @@ try {
       }
     }
     if (page === 'Report') {
-      assert(await evaluate(`document.querySelector('.pagination').innerText.trim() === 'Page 1 of 1' && !document.querySelector('.pagination button')`), 'Single-page label and controls');
+      assert(await evaluate(`document.querySelector('.threads-pagination').innerText.trim() === 'Page 1 of 1' && !document.querySelector('.threads-pagination button')`), 'Single-page label and controls');
       for (let i = 0; i < 2; i++) {
         await evaluate(`document.querySelector('.filters [aria-haspopup="dialog"]').click()`);
         assert(await evaluate(`document.activeElement.id === 'state-filter-title' && getComputedStyle(document.activeElement).outlineStyle === 'none'`), 'Dialog initial focus');
@@ -143,15 +143,39 @@ try {
     }
   }
   const many = new FormData();
-  const manyThreads = Array.from({ length: 16 }, (_, index) => runnableThread(index + 1));
-  many.append('dumps', new Blob([[header, ...manyThreads].join('\n\n')]), 'many.txt');
+  const manyThreads = Array.from({ length: 16 }, (_, index) => runnableThread(index + 1).replace('RUNNABLE', 'BLOCKED'));
+  const deadlockFooter = 'Found one Java-level deadlock:\nFound 1 deadlock.';
+  many.append('dumps', new Blob([[header, ...manyThreads, deadlockFooter].join('\n\n')]), 'many.txt');
   const response = await fetch(base + '/api/analyses', { method: 'POST', body: many });
   assert(response.ok, 'Multi-page sample uploaded');
   const multiPath = base + '/reports/' + (await response.json()).analysisId;
   await cdp('Page.navigate', { url: multiPath });
-  await until(`document.querySelector('.pagination span')?.textContent.trim() === 'Page 1 of 2'`);
-  await evaluate(`document.querySelector('.pagination button:last-child').click()`);
-  await until(`document.querySelector('.pagination span')?.textContent.trim() === 'Page 2 of 2' && document.querySelector('.pagination button:last-child').disabled`);
+  await until(`document.querySelector('.findings-page-label')?.textContent.trim() === 'Page 1 of 4'
+    && document.querySelectorAll('.per-capture-findings .finding-card').length === 5`);
+  assert(await evaluate("document.querySelector('.findings-page-size select').value === '5'"), 'Default is 5 findings per page');
+  const setFindingsPageSize = size => evaluate(`(() => {
+    const select = document.querySelector('.findings-page-size select');
+    select.value = ${JSON.stringify(size)};
+    select.dispatchEvent(new Event('change', { bubbles: true }));
+  })()`);
+  await setFindingsPageSize('25');
+  await until(`document.querySelector('.findings-page-label')?.textContent.trim() === 'Page 1 of 1'
+    && !document.querySelector('.findings-pagination button') && !!document.querySelector('.findings-page-size select')`);
+  await setFindingsPageSize('10');
+  await until(`document.querySelector('.findings-page-label')?.textContent.trim() === 'Page 1 of 2'`);
+  assert(await evaluate(`document.querySelectorAll('.per-capture-findings .finding-card').length === 10
+    && document.querySelector('.findings-pagination button:first-of-type').disabled
+    && !!document.querySelector('.finding-card.deadlock')`), 'First findings page and separate top finding');
+  await evaluate(`document.querySelector('.findings-pagination button:last-child').click()`);
+  await until(`document.querySelector('.findings-page-label')?.textContent.trim() === 'Page 2 of 2'
+    && document.querySelectorAll('.per-capture-findings .finding-card').length === 6
+    && document.querySelector('.findings-pagination button:last-child').disabled`);
+  assert(await evaluate("document.activeElement.matches('.findings-heading')"), 'Page navigation returns focus to the findings heading');
+  await evaluate(`document.querySelector('.findings-pagination button:first-of-type').click()`);
+  await until(`document.querySelectorAll('.per-capture-findings .finding-card').length === 10`);
+  await until(`document.querySelector('.threads-pagination span')?.textContent.trim() === 'Page 1 of 2'`);
+  await evaluate(`document.querySelector('.threads-pagination button:last-child').click()`);
+  await until(`document.querySelector('.threads-pagination span')?.textContent.trim() === 'Page 2 of 2' && document.querySelector('.threads-pagination button:last-child').disabled`);
   await evaluate(`document.querySelector('.report-expiry .add-dumps-trigger').click()`);
   await until(`document.querySelector('.add-dumps-dialog').open && location.href === ${JSON.stringify(multiPath)}`);
   await evaluate(`document.querySelector('.add-dumps-dialog .upload-actions button[type="button"]').click()`);
@@ -183,6 +207,11 @@ try {
   await until(`location.pathname.startsWith('/reports/')
     && document.querySelector('.finding-card.deadlock h3')?.textContent.trim() === 'Monitor Deadlock'
     && document.querySelector('.recurring-waits li')?.textContent.includes('2 of 2 analyzed captures')`);
+  assert(await evaluate(`document.querySelector('.findings-page-label')?.textContent.trim() === 'Page 1 of 2'
+    && document.querySelectorAll('.per-capture-findings .finding-card').length === 5`), 'Sample has five findings on the first page');
+  await evaluate(`document.querySelector('.findings-pagination button:last-child').click()`);
+  await until(`document.querySelector('.findings-page-label')?.textContent.trim() === 'Page 2 of 2'
+    && document.querySelectorAll('.per-capture-findings .finding-card').length === 1`);
   await evaluate(`document.querySelector('.finding-card.deadlock .prompt-preview').click()`);
   await until(`(() => {
     const prompt = document.querySelector('.finding-card.deadlock textarea')?.value ?? '';
