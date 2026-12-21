@@ -17,6 +17,7 @@ export interface Finding {
   kind: string;
   part: number;
   threadId: string | null;
+  threadName?: string | null;
   evidence: string;
   monitorWaits?: MonitorWait[];
 }

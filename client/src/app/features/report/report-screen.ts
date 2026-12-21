@@ -6,7 +6,7 @@ import { catchError, firstValueFrom, map, of, Subject, switchMap, timer } from '
 
 import { AnalysisApi, apiError, Finding, Report, ReportExportFormat, reportExportError, SourceConnection, ThreadDetail, ThreadPage } from '../../api/analysis-api';
 import { FindingCard } from './finding-card';
-import { combinedFindingPrompt, editedFindingSection, FindingPromptDraft, FindingPrompts } from './finding-prompts';
+import { combinedFindingPrompt, editedFindingSection, FindingPromptDraft, FindingPrompts, findingTitle } from './finding-prompts';
 import { UploadScreen } from '../upload/upload-screen';
 
 const FORMAT_NAMES: Record<string, string> = {
@@ -27,6 +27,20 @@ interface ExpandedThread {
   error?: string;
 }
 
+function isDeadlock(finding: Finding) {
+  return finding.kind === 'JVM_REPORTED_DEADLOCK' || finding.kind === 'MONITOR_DEADLOCK';
+}
+
+function findingSearchText(finding: Finding) {
+  const waits = (finding.monitorWaits ?? []).flatMap(wait => [wait.waiterName, wait.monitor, wait.ownerName, wait.ownerTopFrame]);
+  return [findingTitle(finding), 'dump ' + finding.part, finding.threadName, finding.evidence, ...waits]
+    .join(' ').toLowerCase();
+}
+
+function searchTerms(query: string) {
+  return query.trim().toLowerCase().split(/\s+/).filter(Boolean);
+}
+
 @Component({
   imports: [RouterLink, DatePipe, DecimalPipe, NgTemplateOutlet, FindingCard, UploadScreen],
   templateUrl: './report-screen.html',
@@ -43,12 +57,31 @@ export class ReportScreen implements OnInit {
   );
   readonly addingDumps = signal(false);
   readonly dumpUpload = viewChild(UploadScreen);
-  readonly deadlocks = computed(() => (this.report()?.findings ?? []).filter(
-    finding => finding.kind === 'JVM_REPORTED_DEADLOCK' || finding.kind === 'MONITOR_DEADLOCK',
-  ));
-  readonly otherFindings = computed(() => (this.report()?.findings ?? []).filter(
-    finding => finding.kind !== 'JVM_REPORTED_DEADLOCK' && finding.kind !== 'MONITOR_DEADLOCK',
-  ));
+  readonly topFindingQuery = signal('');
+  readonly topFindingType = signal('all');
+  private readonly topFindingTerms = computed(() => searchTerms(this.topFindingQuery()));
+  readonly allDeadlocks = computed(() => this.report()?.findings.filter(isDeadlock) ?? []);
+  readonly allRecurringWaits = computed(() => this.report()?.recurringWaits ?? []);
+  readonly topFindingCount = computed(() => this.allDeadlocks().length + this.allRecurringWaits().length);
+  readonly deadlocks = computed(() => this.topFindingType() === 'waits' ? []
+    : this.filterFindingList(this.allDeadlocks(), this.topFindingTerms()));
+  readonly recurringWaits = computed(() => {
+    if (this.topFindingType() === 'deadlocks') return [];
+    const terms = this.topFindingTerms();
+    const waits = this.allRecurringWaits();
+    if (!terms.length) return waits;
+    return waits.filter(wait => {
+      const text = ['recurring monitor waits', wait.threadName, wait.monitor, wait.topFrame,
+        ...wait.parts.map(part => `dump ${part}`)].join(' ').toLowerCase();
+      return terms.every(term => text.includes(term));
+    });
+  });
+  readonly filteringTopFindings = computed(() => this.topFindingTerms().length > 0 || this.topFindingType() !== 'all');
+  readonly captureFindingQuery = signal('');
+  private readonly captureFindingTerms = computed(() => searchTerms(this.captureFindingQuery()));
+  readonly filteringCaptureFindings = computed(() => this.captureFindingTerms().length > 0);
+  readonly allCaptureFindings = computed(() => this.report()?.findings.filter(finding => !isDeadlock(finding)) ?? []);
+  readonly otherFindings = computed(() => this.filterFindingList(this.allCaptureFindings(), this.captureFindingTerms()));
   readonly findingsPage = signal(1);
   readonly findingsPageSizes = [DEFAULT_FINDINGS_PAGE_SIZE, 10, 15, 25, 50];
   readonly findingsPageSize = signal(DEFAULT_FINDINGS_PAGE_SIZE);
@@ -146,6 +179,19 @@ export class ReportScreen implements OnInit {
     if (!this.findingsPageSizes.includes(count)) return;
     this.findingsPageSize.set(count);
     this.showFindingsPage(1, heading);
+  }
+
+  searchCaptureFindings(query: string) {
+    this.captureFindingQuery.set(query);
+    this.findingsPage.set(1);
+  }
+
+  private filterFindingList(findings: Finding[], terms: string[]) {
+    if (!terms.length) return findings;
+    return findings.filter(finding => {
+      const text = findingSearchText(finding);
+      return terms.every(term => text.includes(term));
+    });
   }
 
   toggleFindingSelection() {
@@ -282,6 +328,9 @@ export class ReportScreen implements OnInit {
       await this.router.navigate(['/reports', analysisId]);
       this.sourceConnection.set(null);
       this.findingDrafts.set(new Map());
+      this.topFindingQuery.set('');
+      this.topFindingType.set('all');
+      this.searchCaptureFindings('');
       this.selectedFindings.set(new Set());
       this.selectingFindings.set(false);
       this.name = '';

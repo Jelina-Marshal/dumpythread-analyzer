@@ -35,7 +35,7 @@ export class FindingCard {
   readonly title = computed(() => findingTitle(this.finding()));
   readonly selectionLabel = computed(() => {
     const finding = this.finding();
-    const name = finding.monitorWaits?.[0]?.waiterName;
+    const name = finding.threadName ?? finding.monitorWaits?.[0]?.waiterName;
     return `Include ${this.title()}, dump ${finding.part}${name ? ', ' + name : ''}`;
   });
   readonly suggestion = signal<Suggestion | null>(null);
