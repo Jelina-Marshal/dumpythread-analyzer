@@ -146,6 +146,7 @@ class AnalysisControllersTest {
                 .andExpect(header().string("Cache-Control", "no-store"))
                 .andExpect(jsonPath("$.summary.threadCount").value(4))
                 .andExpect(jsonPath("$.summary.findings[0].kind").value("BLOCKED_THREAD"))
+                .andExpect(jsonPath("$.summary.findings[0].threadName").value("worker-blocked"))
                 .andExpect(jsonPath("$.captures[0].threads.length()").value(4))
                 .andExpect(jsonPath("$.captures[0].threads[0].stack[0]").value("example.Worker.run(Worker.java:12)"))
                 .andExpect(jsonPath("$.captures[0].threads[0].locks[0].object").value("0x42"))

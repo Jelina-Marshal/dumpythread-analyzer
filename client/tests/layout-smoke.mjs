@@ -207,6 +207,23 @@ try {
   await until(`location.pathname.startsWith('/reports/')
     && document.querySelector('.finding-card.deadlock h3')?.textContent.trim() === 'Monitor Deadlock'
     && document.querySelector('.recurring-waits li')?.textContent.includes('2 of 2 analyzed captures')`);
+  await cdp('Emulation.setDeviceMetricsOverride', { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
+  assert(await evaluate(`[...document.querySelectorAll('.findings-header')].every(header => {
+    const title = header.querySelector('h2').getBoundingClientRect();
+    const filters = header.querySelector('.findings-filters').getBoundingClientRect();
+    return title.right <= filters.left && Math.abs(title.top + title.height / 2 - filters.top - filters.height / 2) < 1
+      && Math.abs(filters.right - header.getBoundingClientRect().right) < 1;
+  })`), 'Each findings filter is aligned to the right of its heading');
+  await cdp('Emulation.setDeviceMetricsOverride', { width: 280, height: 640, deviceScaleFactor: 1, mobile: false });
+  assert(await evaluate(`document.documentElement.scrollWidth === document.documentElement.clientWidth
+    && [...document.querySelectorAll('.findings-header')].every(header =>
+      header.querySelector('h2').getBoundingClientRect().bottom <= header.querySelector('.findings-filters').getBoundingClientRect().top)
+    && (() => {
+      const search = document.querySelector('.top-findings input').getBoundingClientRect();
+      const type = document.querySelector('.top-findings select').getBoundingClientRect();
+      return search.right <= type.left && Math.abs(search.top - type.top) < 1;
+    })()`), 'Findings controls stay side by side on narrow screens without horizontal scrolling');
+  await cdp('Emulation.setDeviceMetricsOverride', { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
   assert(await evaluate(`document.querySelector('.findings-page-label')?.textContent.trim() === 'Page 1 of 2'
     && document.querySelectorAll('.per-capture-findings .finding-card').length === 5`), 'Sample has five findings on the first page');
   await evaluate(`document.querySelector('.findings-pagination button:last-child').click()`);
@@ -231,6 +248,81 @@ try {
     textarea.value += '\\nUser note for investigation.';
     textarea.dispatchEvent(new Event('input', { bubbles: true }));
   })()`);
+  await evaluate("document.querySelector('.combine-prompts-trigger').click()");
+  await until(`document.querySelector('.combine-toolbar button[aria-haspopup=dialog]').disabled
+    && document.querySelectorAll('.finding-checkbox').length === 2`);
+  await evaluate("document.querySelector('.finding-card.deadlock .finding-checkbox').click()");
+  await evaluate("document.querySelector('.per-capture-findings .finding-checkbox').click()");
+  await evaluate("document.querySelector('.findings-pagination button:first-of-type').click()");
+  await until(`document.querySelector('.findings-page-label').textContent.trim() === 'Page 1 of 2'
+    && document.querySelector('.combine-toolbar [role=status]').textContent.includes('2 selected')`);
+  await evaluate(`(() => {
+    const type = document.querySelector('.top-findings .findings-filters select');
+    type.value = 'deadlocks';
+    type.dispatchEvent(new Event('change', { bubbles: true }));
+  })()`);
+  await until(`!document.querySelector('.recurring-waits')
+    && document.querySelector('.finding-card.deadlock .finding-checkbox').checked
+    && document.querySelectorAll('.per-capture-findings .finding-checkbox').length === 5
+    && document.querySelector('.combine-toolbar [role=status]').textContent.includes('2 selected')`);
+  await evaluate(`(() => {
+    const search = document.querySelector('.top-findings .findings-filters input');
+    search.value = 'MONITOR dump 1';
+    search.dispatchEvent(new Event('input', { bubbles: true }));
+  })()`);
+  await until(`document.querySelector('.top-findings .findings-match-count')?.textContent.includes('1 of ')
+    && document.querySelector('.finding-card.deadlock .finding-checkbox').checked`);
+  await evaluate(`(() => {
+    const search = document.querySelector('.per-capture-findings .findings-filters input');
+    search.value = 'no-matching-thread';
+    search.dispatchEvent(new Event('input', { bubbles: true }));
+  })()`);
+  await until(`document.querySelector('.per-capture-findings').textContent.includes('No per-capture findings match your search.')
+    && document.querySelector('.finding-card.deadlock .finding-checkbox').checked`);
+  await evaluate(`(() => {
+    const search = document.querySelector('.top-findings input');
+    const type = document.querySelector('.top-findings select');
+    search.value = '';
+    search.dispatchEvent(new Event('input', { bubbles: true }));
+    type.value = 'all';
+    type.dispatchEvent(new Event('change', { bubbles: true }));
+  })()`);
+  await until(`document.querySelector('.recurring-waits') && !document.querySelector('.per-capture-findings .finding-checkbox')`);
+  await evaluate(`(() => {
+    const search = document.querySelector('.per-capture-findings .findings-filters input');
+    search.value = '';
+    search.dispatchEvent(new Event('input', { bubbles: true }));
+  })()`);
+  await until(`document.querySelector('.findings-page-label')?.textContent.trim() === 'Page 1 of 2'
+    && document.querySelector('.combine-toolbar [role=status]').textContent.includes('2 selected')`);
+  await evaluate("document.querySelector('.combine-toolbar button[aria-haspopup=dialog]').click()");
+  await until(`(() => {
+    const prompt = document.querySelector('#combined-prompt-text')?.value ?? '';
+    return prompt.includes('prioritized investigation and verification plan')
+      && prompt.includes('## Finding 1') && prompt.includes('## Finding 2') && !prompt.includes('## Finding 3')
+      && prompt.includes('User note for investigation.') && prompt.includes('sample-queued-worker-31')
+      && prompt.includes('example/SampleWorker.java:16');
+  })()`);
+  await cdp('Browser.grantPermissions', { origin: base, permissions: ['clipboardReadWrite', 'clipboardSanitizedWrite'] });
+  const copyButton = await evaluate(`(() => {
+    const button = document.querySelector('.combined-prompt-dialog .prompt-footer button');
+    button.scrollIntoView({ block: 'nearest' });
+    const bounds = button.getBoundingClientRect();
+    return { x: bounds.x + bounds.width / 2, y: bounds.y + bounds.height / 2 };
+  })()`);
+  await cdp('Input.dispatchMouseEvent', { type: 'mousePressed', button: 'left', clickCount: 1, ...copyButton });
+  await cdp('Input.dispatchMouseEvent', { type: 'mouseReleased', button: 'left', clickCount: 1, ...copyButton });
+  await until(`document.querySelector('.combined-prompt-dialog .prompt-footer [role=status]').textContent.includes('Combined prompt copied.')`);
+  await evaluate("document.querySelector('.combined-prompt-dialog .dialog-header button').click()");
+  await evaluate("document.querySelector('.combine-toolbar .text-button').click()");
+  await until("!document.querySelector('.finding-checkbox')");
+  await evaluate(`(() => {
+    const preview = document.querySelector('.finding-card.deadlock .prompt-preview');
+    if (preview.getAttribute('aria-expanded') === 'false') preview.click();
+  })()`);
+  await until("document.querySelector('.finding-card.deadlock textarea')?.value.includes('User note for investigation.')");
+  await evaluate(`if (!document.querySelector('.source-origin')) document.querySelector('.finding-card.deadlock .source-preview').click()`);
+  await until("document.querySelector('.source-origin')?.textContent.includes('Bundled Sample Source')");
   await evaluate(`[...document.querySelectorAll('.report-actions button')].find(button => button.textContent.trim() === 'Connect Repository').click()`);
   await until(`document.querySelector('.source-dialog').open`);
   await evaluate(`document.querySelector('.source-form-header button').click()`);
