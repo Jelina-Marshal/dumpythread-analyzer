@@ -1,11 +1,12 @@
-import { DatePipe, DecimalPipe } from '@angular/common';
+import { DatePipe, DecimalPipe, NgTemplateOutlet } from '@angular/common';
 import { Component, computed, inject, OnInit, signal, viewChild } from '@angular/core';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { catchError, firstValueFrom, map, of, Subject, switchMap, timer } from 'rxjs';
 
-import { AnalysisApi, apiError, Report, ReportExportFormat, reportExportError, SourceConnection, ThreadDetail, ThreadPage } from '../../api/analysis-api';
+import { AnalysisApi, apiError, Finding, Report, ReportExportFormat, reportExportError, SourceConnection, ThreadDetail, ThreadPage } from '../../api/analysis-api';
 import { FindingCard } from './finding-card';
+import { combinedFindingPrompt, editedFindingSection, FindingPromptDraft, FindingPrompts } from './finding-prompts';
 import { UploadScreen } from '../upload/upload-screen';
 
 const FORMAT_NAMES: Record<string, string> = {
@@ -27,11 +28,12 @@ interface ExpandedThread {
 }
 
 @Component({
-  imports: [RouterLink, DatePipe, DecimalPipe, FindingCard, UploadScreen],
+  imports: [RouterLink, DatePipe, DecimalPipe, NgTemplateOutlet, FindingCard, UploadScreen],
   templateUrl: './report-screen.html',
 })
 export class ReportScreen implements OnInit {
   private readonly api = inject(AnalysisApi);
+  private readonly findingPrompts = inject(FindingPrompts);
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
   private get id() { return this.route.snapshot.paramMap.get('id') ?? ''; }
@@ -56,6 +58,13 @@ export class ReportScreen implements OnInit {
     const first = (this.findingsPage() - 1) * size;
     return this.otherFindings().slice(first, first + size);
   });
+  readonly selectingFindings = signal(false);
+  readonly selectedFindings = signal(new Set<string>());
+  readonly findingDrafts = signal(new Map<string, FindingPromptDraft>());
+  readonly combinedPrompt = signal('');
+  readonly combining = signal(false);
+  readonly combineError = signal('');
+  readonly combinedCopyStatus = signal('');
   private readonly now = signal(Date.now());
   readonly secondsRemaining = computed(() => {
     const report = this.report();
@@ -139,6 +148,75 @@ export class ReportScreen implements OnInit {
     this.showFindingsPage(1, heading);
   }
 
+  toggleFindingSelection() {
+    this.selectingFindings.update(selecting => !selecting);
+    this.selectedFindings.set(new Set());
+  }
+
+  selectFinding(id: string, selected: boolean) {
+    this.selectedFindings.update(current => {
+      const next = new Set(current);
+      if (selected) next.add(id);
+      else next.delete(id);
+      return next;
+    });
+  }
+
+  saveFindingDraft(id: string, draft: FindingPromptDraft | null) {
+    this.findingDrafts.update(current => {
+      const next = new Map(current);
+      if (draft) next.set(id, draft);
+      else next.delete(id);
+      return next;
+    });
+  }
+
+  async previewCombinedPrompt(dialog: HTMLDialogElement) {
+    const report = this.report();
+    if (!report || this.combining()) return;
+    const selected = this.selectedFindings();
+    const findings = report.findings.filter(finding => selected.has(finding.findingId));
+    if (!findings.length) return;
+
+    const connection = this.sourceConnection();
+    const drafts = this.findingDrafts();
+    this.combinedPrompt.set('');
+    this.combineError.set('');
+    this.combinedCopyStatus.set('');
+    this.combining.set(true);
+    dialog.showModal();
+
+    try {
+      const sections: string[] = [];
+      for (const finding of findings) {
+        if (!dialog.open) return;
+        const draft = drafts.get(finding.findingId);
+        if (draft?.text.trim()) {
+          sections.push(editedFindingSection(finding, draft, connection));
+        } else {
+          const prepared = await this.findingPrompts.prepare(report.analysisId, finding, connection);
+          sections.push(prepared.section);
+        }
+      }
+      if (dialog.open) this.combinedPrompt.set(combinedFindingPrompt(sections));
+    } catch (error) {
+      this.combineError.set(apiError(error, 'The combined prompt could not be prepared. Close this window and try again.'));
+    } finally {
+      this.combining.set(false);
+    }
+  }
+
+  async copyCombinedPrompt(preview: HTMLTextAreaElement) {
+    try {
+      await navigator.clipboard.writeText(this.combinedPrompt());
+      this.combinedCopyStatus.set('Combined prompt copied.');
+    } catch {
+      preview.focus();
+      preview.select();
+      this.combinedCopyStatus.set('Clipboard unavailable. Copy the selected text manually.');
+    }
+  }
+
   openExport(dialog: HTMLDialogElement) {
     this.exportError.set('');
     dialog.showModal();
@@ -203,6 +281,9 @@ export class ReportScreen implements OnInit {
     if (analysisId !== this.id) {
       await this.router.navigate(['/reports', analysisId]);
       this.sourceConnection.set(null);
+      this.findingDrafts.set(new Map());
+      this.selectedFindings.set(new Set());
+      this.selectingFindings.set(false);
       this.name = '';
       this.selectedStates.set([]);
     }

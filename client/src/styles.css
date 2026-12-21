@@ -77,6 +77,14 @@ code { font-size: .9em; overflow-wrap: anywhere; }
 .add-dumps-dialog::backdrop, .export-dialog::backdrop, .source-dialog::backdrop { background: rgb(23 42 67 / 45%); }
 .dialog-header { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
 .dialog-header h2:focus { outline: none; }
+.combined-prompt-dialog { width: min(720px, calc(100% - 24px)); max-height: calc(100% - 24px); margin: auto; padding: 16px; border: 1px solid var(--border); border-radius: var(--radius); color: var(--ink); }
+.combined-prompt-dialog::backdrop { background: rgb(23 42 67 / 45%); }
+.combined-prompt-dialog .field-label { display: block; margin-block: 10px 4px; font-weight: 700; }
+.combined-prompt-dialog textarea { max-height: 55vh; resize: vertical; }
+.combine-toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); }
+.combine-prompts-trigger[aria-pressed="true"], .finding-card.finding-selected { background: #e0f1ee; }
+.finding-label { display: flex; align-items: flex-start; gap: 10px; }
+.finding-label .finding-checkbox { flex: none; width: 16px; min-height: 0; height: 16px; margin: 3px 0 0; padding: 0; accent-color: var(--accent); }
 .source-form { display: grid; gap: 10px; }
 .source-form-header { flex-wrap: wrap; }
 .source-form-header .button { margin-inline-start: auto; }

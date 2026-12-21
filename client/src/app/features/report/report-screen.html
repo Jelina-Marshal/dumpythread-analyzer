@@ -19,6 +19,10 @@
         }
         @if (secondsRemaining()) {
           <div class="report-actions">
+            @if (data.findings.length) {
+              <button class="button secondary combine-prompts-trigger" type="button" [attr.aria-pressed]="selectingFindings()"
+                      [disabled]="combining()" (click)="toggleFindingSelection()">Combine Prompts</button>
+            }
             <button class="button secondary" type="button" aria-haspopup="dialog" (click)="sourceDialog.showModal()">
               {{ sourceConnection() && !sourceConnection()?.sample ? 'Change Repository' : 'Connect Repository' }}
             </button>
@@ -61,13 +65,23 @@
     @if (data.duplicatesSkipped > 0) {
       <p class="muted">Skipped {{ data.duplicatesSkipped }} duplicate {{ data.duplicatesSkipped === 1 ? 'dump' : 'dumps' }} in this upload.</p>
     }
+    @if (selectingFindings()) {
+      <div class="combine-toolbar">
+        <p role="status">{{ selectedFindings().size }} selected. Choose findings to include.</p>
+        <div class="finding-actions">
+          <button class="button primary" type="button" aria-haspopup="dialog" [disabled]="!selectedFindings().size || combining()"
+                  (click)="previewCombinedPrompt(combinedPromptDialog)">Preview Combined Prompt</button>
+          <button class="text-button" type="button" (click)="toggleFindingSelection()">Cancel</button>
+        </div>
+      </div>
+    }
 
     @let recurringWaits = data.recurringWaits ?? [];
     @if (deadlocks().length || recurringWaits.length) {
       <section class="panel section-panel">
         <h2>Top Findings</h2>
         @for (finding of deadlocks(); track finding.findingId) {
-          <app-finding-card [analysisId]="data.analysisId" [finding]="finding" [sourceConnection]="sourceConnection()" />
+          <ng-container [ngTemplateOutlet]="reportFinding" [ngTemplateOutletContext]="{ $implicit: finding }" />
         }
         @if (recurringWaits.length) {
           <div class="recurring-waits">
@@ -100,7 +114,7 @@
           }
         </h2>
         @for (finding of visibleFindings(); track finding.findingId) {
-          <app-finding-card [analysisId]="data.analysisId" [finding]="finding" [sourceConnection]="sourceConnection()" />
+          <ng-container [ngTemplateOutlet]="reportFinding" [ngTemplateOutletContext]="{ $implicit: finding }" />
         } @empty {
           <p>No blocked threads or deadlocks were identified in these captures.</p>
           <p class="muted">
@@ -257,6 +271,39 @@
     <p class="loading-status" role="status"><span class="loading-spinner" aria-hidden="true"></span>Loading analysis report…</p>
   }
 </section>
+
+<ng-template #reportFinding let-finding>
+  @if (report(); as data) {
+    <app-finding-card [analysisId]="data.analysisId" [finding]="finding" [sourceConnection]="sourceConnection()"
+                      [selectable]="selectingFindings()" [selected]="selectedFindings().has(finding.findingId)"
+                      [draft]="findingDrafts().get(finding.findingId)"
+                      (selectionChanged)="selectFinding(finding.findingId, $event)"
+                      (draftChanged)="saveFindingDraft(finding.findingId, $event)" />
+  }
+</ng-template>
+
+<dialog #combinedPromptDialog class="combined-prompt-dialog" aria-labelledby="combined-prompt-title"
+        closedby="any" (click)="dismissOnBackdrop($event, combinedPromptDialog)">
+  <div class="dialog-header">
+    <h2 id="combined-prompt-title" tabindex="-1" autofocus>Combined Prompt</h2>
+    <button class="text-button" type="button" (click)="combinedPromptDialog.close()">Close</button>
+  </div>
+  @if (combining()) {
+    <p class="loading-status" role="status"><span class="loading-spinner" aria-hidden="true"></span>Preparing combined prompt…</p>
+  } @else if (combineError()) {
+    <p class="error" role="alert">{{ combineError() }}</p>
+  } @else {
+    <p class="muted" id="combined-prompt-note">Review the dump and source excerpts and remove sensitive details before copying.</p>
+    <label class="field-label" for="combined-prompt-text">Prompt for Your Coding Assistant</label>
+    <textarea #combinedPreview id="combined-prompt-text" aria-describedby="combined-prompt-note" rows="14"
+              [value]="combinedPrompt()" (input)="combinedPrompt.set(combinedPreview.value); combinedCopyStatus.set('')"></textarea>
+    <div class="prompt-footer">
+      <button class="button primary" type="button" [disabled]="!combinedPrompt().trim()"
+              (click)="copyCombinedPrompt(combinedPreview)">Copy Prompt</button>
+      <span class="muted" role="status">{{ combinedCopyStatus() }}</span>
+    </div>
+  }
+</dialog>
 
 <dialog #sourceDialog class="source-dialog" aria-labelledby="source-dialog-title" closedby="any"
         (click)="dismissOnBackdrop($event, sourceDialog)">

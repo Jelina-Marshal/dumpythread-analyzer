@@ -1,8 +1,15 @@
-<article class="finding-card" [class.deadlock]="deadlock()">
+<article class="finding-card" [class.deadlock]="deadlock()" [class.finding-selected]="selectable() && selected()">
   <div class="finding-header">
-    <div>
-      <div class="finding-meta"><span class="pill" [class.critical]="deadlock()">{{ jvmReported() ? 'JVM reported' : 'Observed' }}</span> Dump {{ finding().part }}</div>
-      <h3>{{ title() }}</h3>
+    <div class="finding-label">
+      @if (selectable()) {
+        <input #includeFinding class="finding-checkbox" type="checkbox" [checked]="selected()"
+               [attr.aria-label]="selectionLabel()"
+               (change)="selectionChanged.emit(includeFinding.checked)" />
+      }
+      <div>
+        <div class="finding-meta"><span class="pill" [class.critical]="deadlock()">{{ jvmReported() ? 'JVM reported' : 'Observed' }}</span> Dump {{ finding().part }}</div>
+        <h3>{{ title() }}</h3>
+      </div>
     </div>
     <div class="finding-actions">
       @if (sourceConnection()) {
@@ -84,7 +91,7 @@
         <textarea #preview [id]="'prompt-' + finding().findingId" rows="8" [value]="prompt()"
                   [attr.aria-describedby]="'prompt-note-' + finding().findingId"
                   [disabled]="loading()"
-                  (input)="prompt.set(preview.value); copyStatus.set('')"></textarea>
+                  (input)="editPrompt(preview.value)"></textarea>
         <div class="prompt-footer">
           <button class="button primary" type="button" (click)="copy(preview)" [disabled]="loading() || !prompt().trim()">Copy Prompt</button>
           @if (canRefreshPrompt()) {
