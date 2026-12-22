@@ -466,6 +466,12 @@ class AnalysisControllersTest {
     }
 
     @Test
+    void rejectsOversizedTextLinesBeforeParsing() throws Exception {
+        mvc.perform(multipart(PATH).file(dump("capture.txt", THREADS + "\n" + "x".repeat(8193))))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
     void reportsCaptureTimeAndEvidenceCoveragePerDump() throws Exception {
         String location = mvc.perform(multipart(PATH)
                         .file(dump("hotspot.txt", "2026-12-15 09:30:00\n" + THREADS))

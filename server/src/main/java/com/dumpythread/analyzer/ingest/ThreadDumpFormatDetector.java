@@ -7,6 +7,7 @@ import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeParseException;
 import java.util.Arrays;
+import java.util.Iterator;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -21,6 +22,7 @@ import tools.jackson.databind.json.JsonMapper;
 
 @Component
 public class ThreadDumpFormatDetector {
+    private static final int MAX_TEXT_LINE_LENGTH = 8192;
     private static final Pattern HOTSPOT_HEADER = Pattern.compile("^Full thread dump ", Pattern.MULTILINE);
     private static final Pattern HOTSPOT_CAPTURE_TIME = Pattern.compile(
             "^(\\d{4}-\\d{2}-\\d{2} \\d{2}:\\d{2}:\\d{2})\\RFull thread dump ", Pattern.MULTILINE);
@@ -54,6 +56,7 @@ public class ThreadDumpFormatDetector {
         if (leadingTrimmed.startsWith("{") || leadingTrimmed.startsWith("[")) {
             return detectJson(leadingTrimmed);
         }
+        validateTextLineLengths(text);
         if (HOTSPOT_HEADER.matcher(text).find()) {
             if (HOTSPOT_THREAD.matcher(text).find()) {
                 return new DetectedDump(Format.HOTSPOT_THREAD_PRINT, text, null, hotspotCaptureTime(text));
@@ -68,6 +71,14 @@ public class ThreadDumpFormatDetector {
             throw invalid("The jcmd text header is present, but no thread records were found.");
         }
         throw unsupported("Expected HotSpot Thread.print or jcmd Thread.dump_to_file output.");
+    }
+
+    private static void validateTextLineLengths(String text) {
+        for (Iterator<String> lines = text.lines().iterator(); lines.hasNext();) {
+            if (lines.next().length() > MAX_TEXT_LINE_LENGTH) {
+                throw invalid("The dump exceeds the maximum text line length of " + MAX_TEXT_LINE_LENGTH + ".");
+            }
+        }
     }
 
     private DetectedDump detectJson(String text) {
