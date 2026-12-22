@@ -140,7 +140,10 @@ public class ThreadDumpParser {
             }
         }
         addJsonLock(record.path("parkBlocker").path("object"), "parking to wait for", thread, builder);
-        addJsonLock(record.path("monitorWait").path("object"), "waiting on", thread, builder);
+        addJsonLock(record.path("blockedOn"), "waiting to lock", thread, builder);
+        JsonNode waitingOn = record.path("waitingOn");
+        addJsonLock(waitingOn.isString() ? waitingOn : record.path("monitorWait").path("object"),
+                "waiting on", thread, builder);
     }
 
     private void addJsonLock(JsonNode lock, String kind, ThreadBuilder thread, DumpBuilder builder) {

@@ -14,7 +14,7 @@ import com.dumpythread.analyzer.model.DumpAnalysis.Lock;
 import com.dumpythread.analyzer.model.DumpAnalysis.ThreadDetails;
 
 final class MonitorWaitGraph {
-    private static final Pattern ADDRESS = Pattern.compile("0x[0-9a-fA-F]+");
+    private static final Pattern MONITOR_ID = Pattern.compile("0x[0-9a-fA-F]+|[^\\s<>@]+@[0-9a-fA-F]+");
     private final Map<String, MonitorWait> waits = new LinkedHashMap<>();
 
     MonitorWaitGraph(List<ThreadDetails> threads) {
@@ -46,7 +46,7 @@ final class MonitorWaitGraph {
                 continue;
             }
             String monitor = monitors.getFirst();
-            if (!ADDRESS.matcher(monitor).matches()) {
+            if (!MONITOR_ID.matcher(monitor).matches()) {
                 continue;
             }
             ThreadDetails owner = ambiguous.contains(monitor) ? null : owners.get(monitor);

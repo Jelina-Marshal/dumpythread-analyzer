@@ -427,6 +427,45 @@ class AnalysisControllersTest {
     }
 
     @Test
+    void linksJcmdTextMonitorOwnersAndDetectsDeadlock() throws Exception {
+        String location = upload("""
+                42
+                2026-12-15T04:00:01Z
+                25
+
+                #21 "first" BLOCKED
+                    - locked <java.lang.Object@aa>
+                    - waiting to lock <java.lang.Object@bb>
+                #22 "second" BLOCKED
+                    - locked <java.lang.Object@bb>
+                    - waiting to lock <java.lang.Object@aa>
+                """);
+
+        mvc.perform(get(location))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.findings[0].kind").value("MONITOR_DEADLOCK"));
+    }
+
+    @Test
+    void linksJcmdJsonAcquisitionToOwnerAndIgnoresReleasedMonitor() throws Exception {
+        String location = upload("""
+                {"threadDump":{"threadContainers":[{"threads":[
+                  {"tid":21,"name":"blocked","state":"BLOCKED","stack":[],
+                   "blockedOn":"java.lang.Object@aa"},
+                  {"tid":22,"name":"waiting","state":"WAITING","stack":[],
+                   "waitingOn":"java.lang.Object@aa",
+                   "monitorsOwned":[{"locks":["java.lang.Object@aa"]}]},
+                  {"tid":23,"name":"owner","state":"RUNNABLE","stack":[],
+                   "monitorsOwned":[{"locks":["java.lang.Object@aa"]}]}
+                ]}]}}
+                """);
+
+        mvc.perform(get(location))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.findings[0].monitorWaits[0].ownerThreadId").value("1-3"));
+    }
+
+    @Test
     void reportsCaptureTimeAndEvidenceCoveragePerDump() throws Exception {
         String location = mvc.perform(multipart(PATH)
                         .file(dump("hotspot.txt", "2026-12-15 09:30:00\n" + THREADS))
