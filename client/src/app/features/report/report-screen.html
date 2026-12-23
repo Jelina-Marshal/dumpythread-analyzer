@@ -1,0 +1,469 @@
+<section #reportLayout class="report-layout">
+  <canvas [uploadThreadBackground]="reportLayout" aria-hidden="true"></canvas>
+  <div class="intro">
+    <h1 data-tour="summary">Analysis Report</h1>
+    @if (report(); as data) {
+      <div class="report-expiry">
+        <p>Available until {{ data.expiresAt | date:'short' }} unless evicted sooner.</p>
+        @if (showExpiryControls()) {
+          <span class="expiry-countdown" role="timer">{{ countdown() }} remaining</span>
+          <button data-tour="expiry" class="expiry-extend" type="button" [disabled]="extending()" (click)="extendExpiry()">
+            @if (extending()) {
+              <span class="loading-spinner" aria-hidden="true"></span>
+            } @else {
+              <span aria-hidden="true">↻</span>
+            }
+            <em>{{ extending() ? 'Extending…' : 'Add 30 min' }}</em>
+          </button>
+        } @else if (!secondsRemaining()) {
+          <span class="muted">Expired</span>
+        }
+        @if (secondsRemaining()) {
+          <div class="report-actions">
+            @if (data.findings.length) {
+              <button data-tour="combine" class="button secondary combine-prompts-trigger" type="button" [attr.aria-pressed]="selectingFindings()"
+                      [disabled]="combining()" (click)="toggleFindingSelection()">Combine Prompts</button>
+            }
+            <button class="button secondary" type="button" aria-haspopup="dialog" data-tour="repositories" (click)="openRepositories(sourceDialog)">
+              {{ sourceConnection() && !sourceConnection()?.sample ? 'Manage Repositories' : 'Connect Repositories' }}
+            </button>
+            <button class="button secondary" type="button" aria-haspopup="dialog" data-tour="export" (click)="openExport(exportDialog)">
+              Export Report
+            </button>
+            <button data-tour="add" class="button secondary add-dumps-trigger" type="button" aria-haspopup="dialog"
+                    (click)="openAddDumps(addDumpsDialog)">Add Dumps</button>
+          </div>
+        }
+      </div>
+      @if (sourceConnection(); as selectedSource) {
+        @if (!selectedSource.sample) {
+          <p class="muted" role="status">
+            Source repositories
+            @for (connection of selectedSource.repositories; track $index) {
+              <strong>{{ connection.repository }}</strong>
+              (<code [attr.title]="connection.commit">{{ connection.commit.slice(0, 7) }}</code>){{ $last ? '.' : ', ' }}
+            }
+            @if (data.findings.length) {
+              Select <strong>View Source</strong> on a finding to look up the matching code.
+            } @else {
+              This report has no findings to look up.
+            }
+          </p>
+        }
+      }
+      @if (expiryMessage()) { <p class="muted" role="status">{{ expiryMessage() }}</p> }
+      @if (expiryError()) { <p class="error" role="alert">{{ expiryError() }}</p> }
+    }
+  </div>
+  @if (error()) {
+    <div class="panel section-panel">
+      <p class="error" role="alert">{{ error() }}</p>
+      <a class="button primary" routerLink="/">Upload new dumps</a>
+    </div>
+  } @else if (report(); as data) {
+    <dl class="stats" aria-label="Analysis Summary">
+      <div><dt>Dumps Analyzed</dt><dd>{{ data.dumps.length }}</dd></div>
+      <div><dt>Captured Threads</dt><dd>{{ data.threadCount }}</dd></div>
+      <div><dt>Findings</dt><dd>{{ data.findings.length }}</dd></div>
+    </dl>
+    @if (data.duplicatesSkipped > 0) {
+      <p class="muted">Skipped {{ data.duplicatesSkipped }} duplicate {{ data.duplicatesSkipped === 1 ? 'dump' : 'dumps' }} in this upload.</p>
+    }
+    @if (selectingFindings()) {
+      <div class="combine-toolbar">
+        <p role="status">{{ selectedFindings().size }} selected. Choose findings to include.</p>
+        <div class="finding-actions">
+          <button class="button primary" type="button" aria-haspopup="dialog" [disabled]="!selectedFindings().size || combining()"
+                  (click)="previewCombinedPrompt(combinedPromptDialog)">Preview Combined Prompt</button>
+          <button class="text-button" type="button" (click)="toggleFindingSelection()">Cancel</button>
+        </div>
+      </div>
+    }
+
+    @if (allDeadlocks().length) {
+      <section class="panel section-panel top-findings">
+        <header class="findings-header">
+          <h2 data-tour="deadlocks">Top Findings</h2>
+          <div class="filters findings-filters">
+            <ng-container [ngTemplateOutlet]="matchSelection" [ngTemplateOutletContext]="{ ids: matchingTopFindingIds(), section: 'Top Findings' }" />
+            <input #topSearch type="search" maxlength="200" aria-label="Search Top Findings" placeholder="Search top findings"
+                   [value]="topFindingQuery()" (input)="topFindingQuery.set(topSearch.value)" />
+          </div>
+        </header>
+        @if (filteringTopFindings()) {
+          <p class="muted findings-match-count" role="status">{{ deadlocks().length }} of {{ allDeadlocks().length }} matches</p>
+        }
+        @if (!deadlocks().length) {
+          <p class="muted">No top findings match those filters.</p>
+        }
+        @for (finding of deadlocks(); track finding.findingId) {
+          <ng-container [ngTemplateOutlet]="reportFinding" [ngTemplateOutletContext]="{ $implicit: finding }" />
+        }
+      </section>
+    }
+    @if (allRecurringWaits().length) {
+      <section class="panel section-panel recurring-waits">
+        <header class="findings-header">
+          <h2 data-tour="recurring">Recurring Monitor Waits</h2>
+          <div class="filters findings-filters">
+            <ng-container [ngTemplateOutlet]="matchSelection" [ngTemplateOutletContext]="{ ids: matchingRecurringWaitIds(), section: 'Recurring Monitor Waits' }" />
+            <input #waitSearch type="search" maxlength="200" aria-label="Search Recurring Monitor Waits"
+                   placeholder="Search recurring waits" [value]="recurringWaitQuery()" (input)="recurringWaitQuery.set(waitSearch.value)" />
+          </div>
+        </header>
+        @if (recurringWaitQuery().trim()) {
+          <p class="muted findings-match-count" role="status">{{ recurringWaits().length }} of {{ allRecurringWaits().length }} matches</p>
+        }
+        @if (!recurringWaits().length) {
+          <p class="muted">No recurring monitor waits match your search.</p>
+        } @else {
+          <p class="muted">Compare captures from the same JVM. A match across snapshots does not show how long the thread was blocked between them.</p>
+          @for (wait of (selectingFindings() ? recurringWaits() : recurringWaits().slice(0, 5)); track wait.selectionId) {
+            <article class="finding-card" [class.finding-selected]="selectingFindings() && selectedFindings().has(wait.selectionId)">
+              <div class="finding-label">
+                @if (selectingFindings()) {
+                  <input #includeWait class="finding-checkbox" type="checkbox" [checked]="selectedFindings().has(wait.selectionId)"
+                         [attr.aria-label]="'Include recurring monitor wait for ' + (wait.threadName || 'unnamed thread')"
+                         (change)="selectFinding(wait.selectionId, includeWait.checked)" />
+                }
+                <h4>{{ wait.threadName || 'Unnamed thread' }}</h4>
+              </div>
+              <p>Waited to acquire <code>{{ wait.monitor }}</code>
+                in {{ wait.parts.length }} of {{ data.dumps.length }} analyzed captures
+                (dumps {{ wait.parts.join(', ') }}).</p>
+              <p><strong class="recurring-wait-label">Waiting at</strong><code>{{ wait.topFrame }}</code></p>
+              @if (wait.captureOwners?.length) {
+                <ul class="lock-list">
+                  @for (owner of wait.captureOwners; track owner.part) {
+                    <li>
+                      <strong class="recurring-wait-label">Dump {{ owner.part }}</strong>
+                      @if (owner.ownerThreadId) {
+                        Held by {{ owner.ownerName || 'an unnamed thread' }}.
+                      } @else {
+                        Lock owner unavailable.
+                      }
+                    </li>
+                  }
+                </ul>
+              }
+            </article>
+          }
+          @if (!selectingFindings() && recurringWaits().length > 5) {
+            <p class="muted">Showing 5 of {{ recurringWaits().length }} recurring waits.</p>
+          }
+        }
+      </section>
+    }
+    @if (allCaptureFindings().length || !data.findings.length) {
+      <section class="panel section-panel per-capture-findings">
+        <header class="findings-header">
+          <h2 data-tour="findings" #findingsHeading class="findings-heading" tabindex="-1">
+            {{ allDeadlocks().length || allRecurringWaits().length ? 'Per-Capture Findings' : 'Findings' }}
+            @if (findingsPageCount()) {
+              <span class="muted findings-page-label">Page {{ findingsPage() }} of {{ findingsPageCount() }}</span>
+            }
+          </h2>
+          @if (allCaptureFindings().length) {
+            <div class="filters findings-filters">
+              <ng-container [ngTemplateOutlet]="matchSelection" [ngTemplateOutletContext]="{ ids: matchingCaptureFindingIds(), section: 'Per-Capture Findings' }" />
+              <input #captureSearch type="search" maxlength="200" aria-label="Search Per-Capture Findings" placeholder="Search per-capture findings"
+                     [value]="captureFindingQuery()" (input)="searchCaptureFindings(captureSearch.value)" />
+            </div>
+          }
+        </header>
+        @if (filteringCaptureFindings()) {
+          <p class="muted findings-match-count" role="status">{{ otherFindings().length }} of {{ allCaptureFindings().length }} matches</p>
+        }
+        @for (finding of visibleFindings(); track finding.findingId) {
+          <ng-container [ngTemplateOutlet]="reportFinding" [ngTemplateOutletContext]="{ $implicit: finding }" />
+        } @empty {
+          @if (allCaptureFindings().length) {
+            <p class="muted">No per-capture findings match your search.</p>
+          } @else {
+            <p>No blocked threads or deadlocks were identified in these captures.</p>
+            <p class="muted">
+              If the issue persists, capture two to four thread dumps from the same JVM a few seconds apart
+              while the issue is happening. Upload them together to see whether the same threads show up
+              in each capture.
+            </p>
+            @if (secondsRemaining()) {
+              <button class="button secondary" type="button" aria-haspopup="dialog" (click)="openAddDumps(addDumpsDialog)">Add More Dumps</button>
+            } @else {
+              <a class="button secondary" routerLink="/">Upload more dumps</a>
+            }
+          }
+        }
+        @if (findingsPageCount()) {
+          <nav class="pagination findings-pagination" aria-label="Findings pages">
+            <label class="muted findings-page-size">
+              Findings per Page
+              <select #pageSize (change)="changeFindingsPageSize(pageSize.value, findingsHeading)">
+                @for (size of findingsPageSizes; track size) {
+                  <option [value]="size" [selected]="size === findingsPageSize()">{{ size }}</option>
+                }
+              </select>
+            </label>
+            @if (findingsPageCount() > 1) {
+              <button class="button secondary" type="button" [disabled]="findingsPage() <= 1"
+                      (click)="showFindingsPage(findingsPage() - 1, findingsHeading)">Previous</button>
+              <button class="button secondary" type="button" [disabled]="findingsPage() >= findingsPageCount()"
+                      (click)="showFindingsPage(findingsPage() + 1, findingsHeading)">Next</button>
+            }
+          </nav>
+        }
+      </section>
+    }
+
+    <section class="panel section-panel">
+      <h2 data-tour="threads">Threads</h2>
+      <div class="filters">
+        <label class="thread-name-filter">
+          <span>Thread Name</span>
+          <input #name type="search" maxlength="200" placeholder="Search by name" (input)="search(name.value)" />
+        </label>
+        <button class="button secondary" type="button" aria-haspopup="dialog"
+                (click)="openStateFilter(stateFilter)">
+          State · {{ selectedStates().length ? selectedStates().length + ' selected' : 'All states' }}
+        </button>
+      </div>
+
+      <dialog #stateFilter class="state-filter" aria-labelledby="state-filter-title" closedby="any"
+              (click)="dismissOnBackdrop($event, stateFilter)">
+        <h3 id="state-filter-title" tabindex="-1" autofocus>Filter by State</h3>
+        <div class="state-options">
+          @for (option of states; track option) {
+            <label>
+              <input #checkbox type="checkbox" [checked]="draftStates().includes(option)"
+                     (change)="toggleState(option, checkbox.checked)" />
+              {{ option }}
+            </label>
+          }
+        </div>
+        <div class="state-filter-actions">
+          <button class="text-button" type="button" (click)="applyStates([], stateFilter)">Clear filters</button>
+          <button class="button secondary" type="button" (click)="stateFilter.close()">Cancel</button>
+          <button class="button primary" type="button" (click)="applyStates(draftStates(), stateFilter)">Filter</button>
+        </div>
+      </dialog>
+
+      @if (threadsBusy()) {
+        <p class="loading-status" role="status"><span class="loading-spinner" aria-hidden="true"></span>Loading threads…</p>
+      }
+      @if (threadsError()) {
+        <p class="error" role="alert">{{ threadsError() }}</p>
+        <button class="button secondary" type="button" (click)="loadThreads()">Retry</button>
+      }
+      @if (threads(); as page) {
+        <ul class="thread-list">
+          @for (thread of page.items; track thread.threadId) {
+            @let expanded = expandedThreads().get(thread.threadId);
+            <li>
+              <button type="button" class="thread-row" [attr.aria-expanded]="!!expanded"
+                      (click)="showThread(thread.threadId)">
+                <span class="disclosure-marker" aria-hidden="true"></span>
+                <span><strong>{{ thread.name || 'Unnamed thread' }}</strong>
+                  <small>Dump {{ thread.part }}{{ thread.virtual ? ' · Virtual thread' : '' }}</small></span>
+                <span class="pill" [class.critical]="thread.state === 'BLOCKED'">{{ thread.state || 'State unavailable' }}</span>
+              </button>
+              @if (expanded) {
+                <div class="thread-detail">
+                  @if (expanded.error) { <p class="error" role="alert">{{ expanded.error }}</p> }
+                  @else if (expanded.detail; as selected) {
+                    <h3>Stack Trace</h3>
+                    @if (selected.stack.length) { <pre>{{ selected.stack.join('\n') }}</pre> }
+                    @else { <p>No stack frames were captured.</p> }
+                    <h3>Locks and Waits</h3>
+                    <ul class="lock-list">
+                      @for (lock of selected.locks; track $index) {
+                        <li>{{ lock.kind }} <code>{{ lock.object }}</code></li>
+                      } @empty { <li>No lock data was captured.</li> }
+                    </ul>
+                  } @else {
+                    <p class="loading-status" role="status"><span class="loading-spinner" aria-hidden="true"></span>Loading thread detail…</p>
+                  }
+                </div>
+              }
+            </li>
+          }
+        </ul>
+        @if (page.total) {
+          @let totalPages = pageCount(page);
+          <div class="pagination threads-pagination">
+            <span class="muted">Page {{ page.page + 1 }} of {{ totalPages }}</span>
+            @if (totalPages > 1) {
+              <div>
+                <button class="button secondary" type="button" [disabled]="page.page === 0" (click)="loadThreads(page.page - 1)">Previous</button>
+                <button class="button secondary" type="button" [disabled]="page.page + 1 >= totalPages" (click)="loadThreads(page.page + 1)">Next</button>
+              </div>
+            }
+          </div>
+        } @else { <p class="muted">No threads match those filters.</p> }
+      }
+    </section>
+
+    <section class="panel section-panel">
+      <div class="capture-heading">
+        <h2 data-tour="captures">Capture Details</h2>
+        <div class="capture-info">
+          <button type="button" class="capture-info-icon" aria-label="What This Report Can Establish"
+                  aria-describedby="capture-info-content"><span aria-hidden="true">i</span></button>
+          <div class="capture-info-content" id="capture-info-content" role="tooltip">
+            <h3>What This Report Can Establish</h3>
+            <ul>@for (limit of data.limitations; track limit) { <li>{{ limit }}</li> }</ul>
+          </div>
+        </div>
+      </div>
+      <ul class="captures">
+        @for (dump of data.dumps; track dump.part) {
+          <li>
+            <strong>Dump {{ dump.part }}</strong>
+            <span>{{ formatLabel(dump.format) }} · {{ dump.sizeBytes / 1024 | number:'1.1-1' }} KiB</span>
+            <span>
+              @if (dump.captureTime) {
+                Captured {{ dump.captureTime }}{{ dump.format === 'HOTSPOT_THREAD_PRINT' ? ' (time zone unavailable)' : '' }}
+              } @else {
+                Capture time unavailable
+              }
+            </span>
+            <span>Threads {{ dump.threadCount }} · Findings {{ dump.findingCount }}</span>
+            <span>{{ dump.threadsMissingState }} without a recorded state · {{ dump.threadsWithLockRecords }} with lock or wait records</span>
+          </li>
+        }
+      </ul>
+      <p class="capture-note"><em>Note: Some captures omit lock and wait data, so this count can be incomplete.</em></p>
+    </section>
+  } @else {
+    <p class="loading-status" role="status"><span class="loading-spinner" aria-hidden="true"></span>Loading analysis report…</p>
+  }
+</section>
+
+<ng-template #reportFinding let-finding>
+  @if (report(); as data) {
+    <app-finding-card [analysisId]="data.analysisId" [finding]="finding" [sourceConnection]="sourceConnection()"
+                      [selectable]="selectingFindings()" [selected]="selectedFindings().has(finding.findingId)"
+                      [draft]="findingDrafts().get(finding.findingId)"
+                      (selectionChanged)="selectFinding(finding.findingId, $event)"
+                      (draftChanged)="saveFindingDraft(finding.findingId, $event)" />
+  }
+</ng-template>
+
+@if (report()) { <app-page-tour [pageSteps]="tourSteps" /> }
+
+<dialog #combinedPromptDialog class="combined-prompt-dialog" aria-labelledby="combined-prompt-title"
+        closedby="any" (click)="dismissOnBackdrop($event, combinedPromptDialog)">
+  <div class="dialog-header">
+    <h2 id="combined-prompt-title" tabindex="-1" autofocus>Combined Prompt</h2>
+    <button class="text-button" type="button" (click)="combinedPromptDialog.close()">Close</button>
+  </div>
+  @if (combining()) {
+    <p class="loading-status" role="status"><span class="loading-spinner" aria-hidden="true"></span>Preparing combined prompt…</p>
+  } @else if (combineError()) {
+    <p class="error" role="alert">{{ combineError() }}</p>
+  } @else {
+    <p class="muted" id="combined-prompt-note">Review the dump and source excerpts and remove sensitive details before copying.</p>
+    <label class="field-label" for="combined-prompt-text">Prompt for Your Coding Assistant</label>
+    <textarea #combinedPreview id="combined-prompt-text" aria-describedby="combined-prompt-note" rows="14"
+              [value]="combinedPrompt()" (input)="combinedPrompt.set(combinedPreview.value); combinedCopyStatus.set('')"></textarea>
+    <div class="prompt-footer">
+      <button class="button primary" type="button" [disabled]="!combinedPrompt().trim()"
+              (click)="copyCombinedPrompt(combinedPreview)">Copy Prompt</button>
+      <span class="muted" role="status">{{ combinedCopyStatus() }}</span>
+    </div>
+  }
+</dialog>
+
+<dialog #sourceDialog class="source-dialog" aria-labelledby="source-dialog-title" closedby="any"
+        (click)="dismissOnBackdrop($event, sourceDialog)">
+  <form class="source-form" (submit)="$event.preventDefault(); connectRepositories(sourceDialog)">
+    <div class="dialog-header source-form-header">
+      <h2 id="source-dialog-title">Source Repositories</h2>
+      <button class="button secondary" type="button" [disabled]="!repositoryDrafts().length" (click)="fillSampleRepository()">Use Sample Data</button>
+    </div>
+    <p class="muted">Add up to {{ maxRepositories }} public GitHub source connections from the captured build.</p>
+    @for (row of repositoryDrafts(); track $index; let index = $index) {
+      <fieldset class="repository-fields">
+        <legend>
+          <span class="repository-heading">
+            <span>Connection {{ index + 1 }}</span>
+            @if (index > 0) {
+              <button class="text-button" type="button" [attr.aria-label]="'Remove connection ' + (index + 1)"
+                      (click)="removeRepository(index)"><span aria-hidden="true">×</span></button>
+            }
+          </span>
+        </legend>
+        <label>GitHub Repository
+          <input #repository required placeholder="owner/repository" maxlength="140"
+                 [value]="row.repository" (input)="editRepository(index, 'repository', repository.value)" />
+        </label>
+        <label>Deployed Commit SHA
+          <input #commit required pattern="[A-Fa-f0-9]{40}" maxlength="40" title="Enter the full 40-character Git commit SHA"
+                 [value]="row.commit" (input)="editRepository(index, 'commit', commit.value)" />
+        </label>
+        <label>Java Source Root
+          <input #sourceRoot maxlength="160" aria-describedby="source-root-hint"
+                 [value]="row.sourceRoot" (input)="editRepository(index, 'sourceRoot', sourceRoot.value)" />
+        </label>
+      </fieldset>
+    }
+    <p id="source-root-hint" class="muted">Use a path relative to the repository. Leave blank if packages start at its root.</p>
+    <div class="source-form-actions">
+      <button class="button secondary" type="button" [disabled]="repositoryDrafts().length >= maxRepositories"
+              (click)="addRepository()">Add Connection</button>
+      <button class="button primary" type="submit">Save Connections</button>
+      <button class="text-button" type="button" (click)="sourceDialog.close()">Cancel</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog #exportDialog class="export-dialog" aria-labelledby="export-title" closedby="any"
+        (click)="dismissOnBackdrop($event, exportDialog)"
+        (cancel)="exporting() && $event.preventDefault()">
+  <div class="dialog-header">
+    <h2 id="export-title" tabindex="-1" autofocus>Export Report</h2>
+    <button class="text-button" type="button" [disabled]="exporting()" (click)="exportDialog.close()">Cancel</button>
+  </div>
+  <ul class="export-options">
+    <li>
+      <button class="button secondary" type="button" [disabled]="exporting() || !secondsRemaining()"
+              (click)="exportReport('json', exportDialog)">
+        <strong>Full Report (JSON)</strong>
+        <span>Findings, capture details, and full thread stacks and locks.</span>
+      </button>
+    </li>
+    <li>
+      <button class="button secondary" type="button" [disabled]="exporting() || !secondsRemaining()"
+              (click)="exportReport('zip', exportDialog)">
+        <strong>CSV Tables (ZIP)</strong>
+        <span>Separate files for captures, threads, findings, stack frames, and lock evidence.</span>
+      </button>
+    </li>
+  </ul>
+  @if (exporting()) {
+    <p class="loading-status" role="status"><span class="loading-spinner" aria-hidden="true"></span>Exporting…</p>
+  } @else if (exportError()) {
+    <p class="error" role="alert">{{ exportError() }}</p>
+  } @else if (!secondsRemaining()) {
+    <p class="muted" role="status">This report has expired.</p>
+  }
+</dialog>
+
+<dialog #addDumpsDialog class="add-dumps-dialog" aria-labelledby="add-dumps-title" closedby="any"
+        (click)="dismissOnBackdrop($event, addDumpsDialog)"
+        (cancel)="cancelAddDumps($event)" (close)="!addDumpsDialog.open && addingDumps.set(false)">
+  <div class="dialog-header">
+    <h2 id="add-dumps-title" tabindex="-1" autofocus>Add Dumps</h2>
+  </div>
+  @if (addingDumps() && report(); as data) {
+    <app-upload-screen [analysisId]="data.analysisId" (uploaded)="finishAddDumps($event, addDumpsDialog)"
+                       (cancelled)="addDumpsDialog.close()" />
+  }
+</dialog>
+
+<ng-template #matchSelection let-ids="ids" let-section="section">
+  @if (selectingFindings()) {
+    @let unselect = ids.length && !hasUnselectedMatches(ids);
+    @let label = unselect ? 'Unselect All' : 'Select All';
+    <button class="button primary select-all-matches" type="button" [disabled]="!ids.length || combining()"
+            [attr.aria-label]="label + ' in ' + section" (click)="toggleMatchingFindings(ids)">{{ label }}</button>
+  }
+</ng-template>

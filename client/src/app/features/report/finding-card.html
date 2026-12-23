@@ -1,0 +1,109 @@
+<article class="finding-card" [class.deadlock]="deadlock()" [class.finding-selected]="selectable() && selected()">
+  <div class="finding-header">
+    <div class="finding-label">
+      @if (selectable()) {
+        <input #includeFinding class="finding-checkbox" type="checkbox" [checked]="selected()"
+               [attr.aria-label]="selectionLabel()"
+               (change)="selectionChanged.emit(includeFinding.checked)" />
+      }
+      <div>
+        <div class="finding-meta"><span class="pill" [class.critical]="deadlock()">{{ jvmReported() ? 'JVM reported' : 'Observed' }}</span> Dump {{ finding().part }}</div>
+        <h3>{{ title() }}</h3>
+      </div>
+    </div>
+    <div class="finding-actions">
+      @if (sourceConnection()) {
+        <button type="button" class="button secondary source-preview" [attr.aria-expanded]="!!visibleSource()" (click)="toggleSource()">
+          {{ visibleSource() ? 'Hide Source' : 'View Source' }}
+        </button>
+      }
+      <button type="button" class="button prompt-preview" [attr.aria-expanded]="open()" (click)="togglePrompt()">
+        {{ open() ? 'Hide Prompt' : 'Preview Prompt' }}
+      </button>
+    </div>
+  </div>
+  <p>{{ finding().evidence }}</p>
+  @if (finding().threadName && !finding().monitorWaits?.length) {
+    <p class="muted">Thread {{ finding().threadName }}</p>
+  }
+  @if (finding().monitorWaits?.length) {
+    <ul class="lock-list">
+      @for (wait of finding().monitorWaits; track wait.waiterThreadId) {
+        <li>
+          <strong>{{ wait.waiterName }}</strong> waits to acquire <code>{{ wait.monitor }}</code>.
+          @if (wait.ownerThreadId) {
+            The monitor is held by <strong>{{ wait.ownerName || 'an unnamed thread' }}</strong>.
+            @if (wait.ownerTopFrame) { <br />Owner top frame <code>{{ wait.ownerTopFrame }}</code> }
+          } @else {
+            Owner unavailable in this capture.
+          }
+        </li>
+      }
+    </ul>
+  }
+  @if (visibleSource(); as preview) {
+    <div class="finding-source">
+      @if (preview.report; as source) {
+        <p class="muted source-origin">{{ source.source }}</p>
+        @for (match of source.matches; track $index) {
+          <div class="source-match">
+            <h4>{{ match.role }} · {{ match.threadName || 'Unnamed thread' }}</h4>
+            @if (!source.sample) { <p class="muted">{{ match.source }}</p> }
+            @if (match.url) {
+              <a [href]="match.url" target="_blank" rel="noopener noreferrer"><code>{{ match.path }}:{{ match.line }}</code></a>
+            } @else {
+              <code>{{ match.path }}:{{ match.line }}</code>
+            }
+            <div class="source-code" role="group" aria-label="Source excerpt">
+              <code>
+                @for (line of match.excerpt; track line.number) {
+                  <span class="source-line" [class.matched-source-line]="line.number === match.line">
+                    <span class="source-line-number">{{ line.number }}</span>
+                    <span class="source-line-text">{{ line.text || ' ' }}</span>
+                  </span>
+                }
+              </code>
+            </div>
+            <p><strong>Suggested Investigation</strong><br />{{ match.suggestion }}</p>
+          </div>
+        } @empty {
+          <p>No source line matched the available stack frames. Check the deployed commit and Java source root, or use the captured stack in Preview Prompt.</p>
+        }
+      } @else if (preview.error) {
+        <p class="error" role="alert">{{ preview.error }}</p>
+      } @else {
+        <p class="loading-status" role="status"><span class="loading-spinner" aria-hidden="true"></span>Loading source…</p>
+      }
+    </div>
+  }
+  @if (open()) {
+    <div class="prompt-box">
+      @if (loading()) {
+        <p class="loading-status" role="status"><span class="loading-spinner" aria-hidden="true"></span>Preparing prompt…</p>
+      }
+      @if (error()) { <p class="error" role="alert">{{ error() }}</p> }
+      @if (suggestion(); as next) {
+        <p><strong>What to Do Next</strong><br />{{ next.guidance }}</p>
+        <label class="field-label" [for]="'prompt-' + finding().findingId">Prompt for Your Coding Assistant</label>
+        <p class="muted" [id]="'prompt-note-' + finding().findingId">
+          This prompt may include text from the uploaded dump and the selected repository. Use it only if you trust those sources.
+          Review the prompt and remove sensitive details or unexpected instructions before copying.
+        </p>
+        @if (promptSourceChanged()) {
+          <p class="muted" role="status">The source selection changed. Refreshing the prompt replaces your edits.</p>
+        }
+        <textarea #preview [id]="'prompt-' + finding().findingId" rows="8" [value]="prompt()"
+                  [attr.aria-describedby]="'prompt-note-' + finding().findingId"
+                  [disabled]="loading()"
+                  (input)="editPrompt(preview.value)"></textarea>
+        <div class="prompt-footer">
+          <button class="button primary" type="button" (click)="copy(preview)" [disabled]="loading() || !prompt().trim()">Copy Prompt</button>
+          @if (canRefreshPrompt()) {
+            <button class="button secondary" type="button" (click)="preparePrompt()" [disabled]="loading()">Refresh Prompt</button>
+          }
+          <span class="muted" role="status">{{ copyStatus() }}</span>
+        </div>
+      }
+    </div>
+  }
+</article>
