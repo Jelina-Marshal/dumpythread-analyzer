@@ -6,6 +6,7 @@ import { catchError, firstValueFrom, map, of, Subject, switchMap, timer } from '
 
 import { AnalysisApi, apiError, Finding, Report, ReportExportFormat, reportExportError, RepositoryConnection, SourceConnection, ThreadDetail, ThreadPage } from '../../api/analysis-api';
 import { FindingCard } from './finding-card';
+import { PageTour } from '../../page-tour';
 import { combinedFindingPrompt, editedFindingSection, FindingPromptDraft, FindingPrompts, findingTitle } from './finding-prompts';
 import { UploadScreen } from '../upload/upload-screen';
 import { UploadThreadBackground } from '../upload/upload-thread-background';
@@ -42,11 +43,26 @@ function searchTerms(query: string) {
   return query.trim().toLowerCase().split(/\s+/).filter(Boolean);
 }
 
+const REPORT_TOUR_STEPS = [
+  { target: 'summary', title: 'Capture overview', description: 'Start with the capture counts and findings summary. Use Capture Details to see which dumps were analyzed and what evidence they contain.' },
+  { target: 'deadlocks', title: 'Top Findings', description: 'Review deadlocks first. A finding shows the participating threads and any captured monitor ownership.' },
+  { target: 'recurring', title: 'Recurring Monitor Waits', description: 'Compare repeated waits across dumps from the same JVM. Waiting at shows where the thread was blocked, and each dump lists its lock owner when available.' },
+  { target: 'findings', title: 'Per-Capture Findings', description: 'Search findings from individual dumps. Review the waiting thread and its lock owner, then open Preview Prompt for investigation guidance.' },
+  { target: 'threads', title: 'Threads', description: 'Search by thread name or filter by state. Expand a thread to inspect its stack trace and recorded locks and waits.' },
+  { target: 'repositories', title: 'Source Repositories', description: 'Connect up to four public GitHub repositories with their deployed commits and Java source roots. View Source checks captured frames for matching code.' },
+  { target: 'combine', title: 'Combine Prompts', description: 'Select individual cards or use Select All in a section. Preview the combined prompt, edit it, and review it for sensitive details before copying.' },
+  { target: 'add', title: 'Add Dumps', description: 'Add follow-up captures from the same JVM to compare with the captures already in this report.' },
+  { target: 'expiry', title: 'Report expiry', description: 'Extend the report by 30 minutes while it is still available.' },
+  { target: 'export', title: 'Export Report', description: 'Save the report as JSON or CSV before it expires.' },
+  { target: 'captures', title: 'Capture Details', description: 'Review the analyzed dumps and the evidence each capture contains.' },
+];
+
 @Component({
-  imports: [RouterLink, DatePipe, DecimalPipe, NgTemplateOutlet, FindingCard, UploadScreen, UploadThreadBackground],
+  imports: [RouterLink, DatePipe, DecimalPipe, NgTemplateOutlet, FindingCard, UploadScreen, UploadThreadBackground, PageTour],
   templateUrl: './report-screen.html',
 })
 export class ReportScreen implements OnInit {
+  readonly tourSteps = REPORT_TOUR_STEPS;
   private readonly api = inject(AnalysisApi);
   private readonly findingPrompts = inject(FindingPrompts);
   private readonly route = inject(ActivatedRoute);

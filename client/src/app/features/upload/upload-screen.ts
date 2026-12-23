@@ -5,16 +5,23 @@ import { Router } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 
 import { AnalysisApi, apiError } from '../../api/analysis-api';
+import { PageTour } from '../../page-tour';
 import { sampleDumps } from './sample-dumps';
 import { UploadThreadBackground } from './upload-thread-background';
 import { DUMP_EXTENSIONS, MAX_FILE_BYTES, MAX_FILE_MIB, MAX_FILES } from './upload.constants';
 
 @Component({
   selector: 'app-upload-screen',
-  imports: [DecimalPipe, UploadThreadBackground],
+  imports: [DecimalPipe, UploadThreadBackground, PageTour],
   templateUrl: './upload-screen.html',
 })
 export class UploadScreen implements OnInit {
+  readonly tourSteps = [
+    { target: 'upload-files', title: 'Choose thread dumps', description: `Drop files here or use Browse files. You can add up to ${MAX_FILES} JVM text or JSON dumps, with a limit of ${MAX_FILE_MIB} MiB per file.` },
+    { target: 'analyze', title: 'Analyze dumps', description: 'After selecting files, open the analysis report to inspect blocked threads, lock owners, and stack traces.' },
+    { target: 'compare', title: 'Compare captures', description: 'For an intermittent hang, upload several captures from the same JVM and incident. Comparing them can reveal repeated waits.' },
+    { target: 'sample', title: 'Try Sample Analysis', description: 'Open a report from bundled example dumps to explore the analyzer without uploading files.' },
+  ];
   private readonly api = inject(AnalysisApi);
   private readonly router = inject(Router);
   readonly analysisId = input<string | null>(null);

@@ -12,7 +12,7 @@
         <canvas [uploadThreadBackground]="uploadPanel" aria-hidden="true"></canvas>
         <div class="upload-heading">
           <h2>Thread Dumps</h2>
-          <button class="button secondary" type="button" [disabled]="busy()" (click)="trySampleAnalysis()">
+          <button data-tour="sample" class="button secondary" type="button" [disabled]="busy()" (click)="trySampleAnalysis()">
             @if (sampling()) { <span class="loading-spinner" aria-hidden="true"></span> }
             {{ sampling() ? 'Analyzing Sample…' : 'Try Sample Analysis' }}
           </button>
@@ -23,7 +23,7 @@
         <p class="muted" role="status">This analysis is full. All {{ maxFiles }} slots are used.</p>
       }
       @if (slotsLeft() !== 0) {
-        <div class="dropzone" [class.dragging]="dragging()" (dragover)="$event.preventDefault(); dragging.set(!busy())"
+        <div data-tour="upload-files" class="dropzone" [class.dragging]="dragging()" (dragover)="$event.preventDefault(); dragging.set(!busy())"
              (dragleave)="dragging.set(false)" (drop)="drop($event)">
           <div class="upload-symbol" aria-hidden="true">⇧</div>
           <p class="drop-title">Drag and drop your dump files here</p>
@@ -51,7 +51,7 @@
         }
         <div class="upload-actions">
           @if (slotsLeft() !== 0) {
-            <button class="button primary" type="submit" [disabled]="!files().length || busy() || checkingReport()">
+            <button data-tour="analyze" class="button primary" type="submit" [disabled]="!files().length || busy() || checkingReport()">
               @if ((busy() && !sampling()) || checkingReport()) {
                 <span class="loading-spinner" aria-hidden="true"></span>
               }
@@ -65,10 +65,12 @@
       </div>
     </form>
     @if (!analysisId()) {
-      <aside class="tip">
+      <aside data-tour="compare" class="tip">
       <strong>Investigating an Intermittent Hang?</strong>
       <p>Upload several captures from the same incident to compare thread states. Supported captures include HotSpot <code>Thread.print</code> and <code>jcmd Thread.dump_to_file</code>.</p>
       </aside>
     }
   </div>
 </section>
+
+@if (!analysisId()) { <app-page-tour [pageSteps]="tourSteps" /> }

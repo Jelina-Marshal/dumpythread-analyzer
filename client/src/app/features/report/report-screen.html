@@ -1,13 +1,13 @@
 <section #reportLayout class="report-layout">
   <canvas [uploadThreadBackground]="reportLayout" aria-hidden="true"></canvas>
   <div class="intro">
-    <h1>Analysis Report</h1>
+    <h1 data-tour="summary">Analysis Report</h1>
     @if (report(); as data) {
       <div class="report-expiry">
         <p>Available until {{ data.expiresAt | date:'short' }} unless evicted sooner.</p>
         @if (showExpiryControls()) {
           <span class="expiry-countdown" role="timer">{{ countdown() }} remaining</span>
-          <button class="expiry-extend" type="button" [disabled]="extending()" (click)="extendExpiry()">
+          <button data-tour="expiry" class="expiry-extend" type="button" [disabled]="extending()" (click)="extendExpiry()">
             @if (extending()) {
               <span class="loading-spinner" aria-hidden="true"></span>
             } @else {
@@ -21,16 +21,16 @@
         @if (secondsRemaining()) {
           <div class="report-actions">
             @if (data.findings.length) {
-              <button class="button secondary combine-prompts-trigger" type="button" [attr.aria-pressed]="selectingFindings()"
+              <button data-tour="combine" class="button secondary combine-prompts-trigger" type="button" [attr.aria-pressed]="selectingFindings()"
                       [disabled]="combining()" (click)="toggleFindingSelection()">Combine Prompts</button>
             }
-            <button class="button secondary" type="button" aria-haspopup="dialog" (click)="openRepositories(sourceDialog)">
+            <button class="button secondary" type="button" aria-haspopup="dialog" data-tour="repositories" (click)="openRepositories(sourceDialog)">
               {{ sourceConnection() && !sourceConnection()?.sample ? 'Manage Repositories' : 'Connect Repositories' }}
             </button>
-            <button class="button secondary" type="button" aria-haspopup="dialog" (click)="openExport(exportDialog)">
+            <button class="button secondary" type="button" aria-haspopup="dialog" data-tour="export" (click)="openExport(exportDialog)">
               Export Report
             </button>
-            <button class="button secondary add-dumps-trigger" type="button" aria-haspopup="dialog"
+            <button data-tour="add" class="button secondary add-dumps-trigger" type="button" aria-haspopup="dialog"
                     (click)="openAddDumps(addDumpsDialog)">Add Dumps</button>
           </div>
         }
@@ -83,7 +83,7 @@
     @if (allDeadlocks().length) {
       <section class="panel section-panel top-findings">
         <header class="findings-header">
-          <h2>Top Findings</h2>
+          <h2 data-tour="deadlocks">Top Findings</h2>
           <div class="filters findings-filters">
             <ng-container [ngTemplateOutlet]="matchSelection" [ngTemplateOutletContext]="{ ids: matchingTopFindingIds(), section: 'Top Findings' }" />
             <input #topSearch type="search" maxlength="200" aria-label="Search Top Findings" placeholder="Search top findings"
@@ -104,7 +104,7 @@
     @if (allRecurringWaits().length) {
       <section class="panel section-panel recurring-waits">
         <header class="findings-header">
-          <h2>Recurring Monitor Waits</h2>
+          <h2 data-tour="recurring">Recurring Monitor Waits</h2>
           <div class="filters findings-filters">
             <ng-container [ngTemplateOutlet]="matchSelection" [ngTemplateOutletContext]="{ ids: matchingRecurringWaitIds(), section: 'Recurring Monitor Waits' }" />
             <input #waitSearch type="search" maxlength="200" aria-label="Search Recurring Monitor Waits"
@@ -157,7 +157,7 @@
     @if (allCaptureFindings().length || !data.findings.length) {
       <section class="panel section-panel per-capture-findings">
         <header class="findings-header">
-          <h2 #findingsHeading class="findings-heading" tabindex="-1">
+          <h2 data-tour="findings" #findingsHeading class="findings-heading" tabindex="-1">
             {{ allDeadlocks().length || allRecurringWaits().length ? 'Per-Capture Findings' : 'Findings' }}
             @if (findingsPageCount()) {
               <span class="muted findings-page-label">Page {{ findingsPage() }} of {{ findingsPageCount() }}</span>
@@ -215,7 +215,7 @@
     }
 
     <section class="panel section-panel">
-      <h2>Threads</h2>
+      <h2 data-tour="threads">Threads</h2>
       <div class="filters">
         <label class="thread-name-filter">
           <span>Thread Name</span>
@@ -303,7 +303,7 @@
 
     <section class="panel section-panel">
       <div class="capture-heading">
-        <h2>Capture Details</h2>
+        <h2 data-tour="captures">Capture Details</h2>
         <div class="capture-info">
           <button type="button" class="capture-info-icon" aria-label="What This Report Can Establish"
                   aria-describedby="capture-info-content"><span aria-hidden="true">i</span></button>
@@ -346,6 +346,8 @@
                       (draftChanged)="saveFindingDraft(finding.findingId, $event)" />
   }
 </ng-template>
+
+@if (report()) { <app-page-tour [pageSteps]="tourSteps" /> }
 
 <dialog #combinedPromptDialog class="combined-prompt-dialog" aria-labelledby="combined-prompt-title"
         closedby="any" (click)="dismissOnBackdrop($event, combinedPromptDialog)">
