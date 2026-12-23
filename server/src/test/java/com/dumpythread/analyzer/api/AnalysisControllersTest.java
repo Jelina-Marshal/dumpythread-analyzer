@@ -386,6 +386,10 @@ class AnalysisControllersTest {
                 """;
         String withDeadlock = capture + """
 
+                "monitor-owner" #22 prio=5
+                   java.lang.Thread.State: RUNNABLE
+                        - locked <0x42>
+
                 Found one Java-level deadlock:
                 Found 1 deadlock.
                 """;
@@ -408,7 +412,11 @@ class AnalysisControllersTest {
                 .andExpect(jsonPath("$.recurringWaits[0].monitor").value("0x42"))
                 .andExpect(jsonPath("$.recurringWaits[0].parts.length()").value(2))
                 .andExpect(jsonPath("$.recurringWaits[0].parts[0]").value(1))
-                .andExpect(jsonPath("$.recurringWaits[0].parts[1]").value(4));
+                .andExpect(jsonPath("$.recurringWaits[0].parts[1]").value(4))
+                .andExpect(jsonPath("$.recurringWaits[0].captureOwners[0].part").value(1))
+                .andExpect(jsonPath("$.recurringWaits[0].captureOwners[0].ownerThreadId").doesNotExist())
+                .andExpect(jsonPath("$.recurringWaits[0].captureOwners[1].part").value(4))
+                .andExpect(jsonPath("$.recurringWaits[0].captureOwners[1].ownerName").value("monitor-owner"));
     }
 
     @Test

@@ -17,7 +17,7 @@
 - [x] Create the `server/` and `client/` directory skeleton. Pushed commit `5a3726c` to `origin/dev`.
 - [x] Configure Spring Boot 4.0.6 with Java 25 and Maven, and Angular 21.2 with npm. Both builds passed.
 - [x] Implement the four read APIs for a report, its threads, a thread detail, and finding-specific guidance.
-- [x] Build the Angular upload and report screens, including thread filters, editable finding prompts, and a combined prompt for selected findings. Prompt generation uses the existing analysis APIs and requires no repository connection.
+- [x] Build the Angular upload and report screens, including thread filters, editable finding prompts, and a combined prompt for selected findings. Users can select all matching findings across report pages and include recurring monitor waits in combined prompts. Prompt generation uses the existing analysis APIs and requires no repository connection.
 - [x] Add a sample analysis to the upload screen using two synthetic captures that demonstrate a monitor deadlock and a recurring wait.
 - [x] Add read-only source suggestions for the bundled sample and up to four public GitHub connections per analysis, each with a deployed commit and Java source root. Private repository connections and GitHub write actions are pending.
 - [x] Add a multicolored thread background to the upload screen that responds to mouse hover and stays static on touch devices and with reduced motion enabled.
@@ -35,7 +35,7 @@
 - Results live in memory for up to 30 minutes by default. Set `dumpythread.reports.retention` to change the expiry. The server retains up to eight reports and evicts the oldest when full. Expired or evicted IDs return HTTP 404. Each dump is limited to 2,500 threads and 25,000 combined stack and lock entries. Text dump lines are limited to 8,192 UTF-16 code units.
 - `POST /api/analyses/{analysisId}/extend-expiry` with an empty JSON object adds 30 minutes to the current expiry of an available report and returns the updated `expiresAt`.
 - The analyzer reports captured BLOCKED states, links unambiguous monitor acquisition waits to captured owners within each dump, and reports explicit JVM deadlocks or monitor cycles supported by the captured ownership data. Suggestions provide guidance based on the finding. Verified source-line fixes are pending source matching.
-- The report prioritizes deadlocks and highlights recurring monitor waits across distinct captures with matching thread identity, monitor address, and top stack frame. Compare dumps from the same JVM when interpreting these matches.
+- The report prioritizes deadlocks and highlights recurring monitor waits across distinct captures with matching thread identity, monitor address, and top stack frame. Each recurring wait shows the waiting frame and captured lock owner per matching dump when available. Compare dumps from the same JVM when interpreting these matches.
 - `GET /api/analyses/{analysisId}/export` downloads JSON with the report summary and the parsed captures, including full thread stacks and recorded locks and waits.
 - `GET /api/analyses/{analysisId}/export/threads` downloads a CSV with one row per captured thread, including its state, top stack frame, and any linked blocked monitor and owner.
 - `GET /api/analyses/{analysisId}/export/csv` downloads a ZIP with separate CSV files for captures, threads, findings, recurring waits, stack frames, locks, and monitor ownership evidence.

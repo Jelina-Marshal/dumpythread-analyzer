@@ -71,7 +71,10 @@ public record AnalysisReport(UUID analysisId, Instant expiresAt, List<DumpAnalys
     public record MonitorWait(String waiterThreadId, String waiterName, String monitor, String ownerThreadId,
                               String ownerName, String ownerTopFrame) {}
 
-    public record RecurringWait(String threadName, String monitor, String topFrame, List<Integer> parts) {}
+    public record RecurringWait(String threadName, String monitor, String topFrame, List<Integer> parts,
+                               List<CaptureOwner> captureOwners) {}
+
+    public record CaptureOwner(int part, String ownerThreadId, String ownerName) {}
 
     public record DumpReceipt(int part, Format format, long sizeBytes, String captureTime, int threadCount,
                               int threadsMissingState, int threadsWithLockRecords, long findingCount) {}

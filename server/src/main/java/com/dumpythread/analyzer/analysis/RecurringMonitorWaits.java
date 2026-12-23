@@ -6,8 +6,9 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.TreeSet;
+import java.util.TreeMap;
 
+import com.dumpythread.analyzer.analysis.AnalysisReport.CaptureOwner;
 import com.dumpythread.analyzer.analysis.AnalysisReport.Finding;
 import com.dumpythread.analyzer.analysis.AnalysisReport.MonitorWait;
 import com.dumpythread.analyzer.analysis.AnalysisReport.RecurringWait;
@@ -27,7 +28,7 @@ final class RecurringMonitorWaits {
                 threads.put(thread.threadId(), thread);
             }
         }
-        Map<WaitSignature, TreeSet<Integer>> captures = new LinkedHashMap<>();
+        Map<WaitSignature, TreeMap<Integer, CaptureOwner>> captures = new LinkedHashMap<>();
         for (Finding finding : findings) {
             if (!"BLOCKED_THREAD".equals(finding.kind()) || finding.monitorWaits().isEmpty()) {
                 continue;
@@ -39,13 +40,15 @@ final class RecurringMonitorWaits {
             MonitorWait wait = finding.monitorWaits().getFirst();
             WaitSignature signature = new WaitSignature(thread.runtimeThreadId(), thread.name(),
                     wait.monitor(), thread.stack().getFirst());
-            captures.computeIfAbsent(signature, ignored -> new TreeSet<>()).add(finding.part());
+            CaptureOwner owner = new CaptureOwner(finding.part(), wait.ownerThreadId(), wait.ownerName());
+            captures.computeIfAbsent(signature, ignored -> new TreeMap<>()).merge(finding.part(), owner,
+                    (first, second) -> first.equals(second) ? first : new CaptureOwner(finding.part(), null, null));
         }
         List<RecurringWait> matches = new ArrayList<>();
-        captures.forEach((signature, parts) -> {
-            if (parts.size() >= 2) {
+        captures.forEach((signature, owners) -> {
+            if (owners.size() >= 2) {
                 matches.add(new RecurringWait(signature.threadName(), signature.monitor(), signature.topFrame(),
-                        List.copyOf(parts)));
+                        List.copyOf(owners.keySet()), List.copyOf(owners.values())));
             }
         });
         matches.sort(Comparator.comparingInt((RecurringWait match) -> match.parts().size()).reversed());

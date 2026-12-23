@@ -51,6 +51,7 @@ interface RecurringWait {
   monitor: string;
   topFrame: string;
   parts: number[];
+  captureOwners?: { part: number; ownerThreadId: string | null; ownerName: string | null }[];
 }
 
 interface ThreadSummary {
@@ -81,13 +82,13 @@ export interface Suggestion {
 
 export type ReportExportFormat = 'json' | 'zip';
 
-export type SourceConnection = { sample: true }
 export interface RepositoryConnection {
   repository: string;
   commit: string;
   sourceRoot: string;
 }
 
+export type SourceConnection = { sample: true }
   | { sample: false; repositories: readonly RepositoryConnection[] };
 
 export interface FindingSource {
@@ -101,8 +102,8 @@ export interface FindingSource {
     url: string | null;
     excerpt: { number: number; text: string }[];
     suggestion: string;
-  }[];
     source: string;
+  }[];
 }
 
 @Injectable({ providedIn: 'root' })

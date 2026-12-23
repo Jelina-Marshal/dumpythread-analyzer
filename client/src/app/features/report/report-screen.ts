@@ -58,16 +58,16 @@ export class ReportScreen implements OnInit {
   readonly addingDumps = signal(false);
   readonly dumpUpload = viewChild(UploadScreen);
   readonly topFindingQuery = signal('');
-  readonly topFindingType = signal('all');
+  readonly recurringWaitQuery = signal('');
   private readonly topFindingTerms = computed(() => searchTerms(this.topFindingQuery()));
   readonly allDeadlocks = computed(() => this.report()?.findings.filter(isDeadlock) ?? []);
-  readonly allRecurringWaits = computed(() => this.report()?.recurringWaits ?? []);
-  readonly topFindingCount = computed(() => this.allDeadlocks().length + this.allRecurringWaits().length);
-  readonly deadlocks = computed(() => this.topFindingType() === 'waits' ? []
-    : this.filterFindingList(this.allDeadlocks(), this.topFindingTerms()));
+  readonly allRecurringWaits = computed(() => (this.report()?.recurringWaits ?? []).map((wait, index) => ({
+    ...wait,
+    selectionId: `recurring-wait:${JSON.stringify([wait.threadName, wait.monitor, wait.topFrame, wait.parts, index])}`,
+  })));
+  readonly deadlocks = computed(() => this.filterFindingList(this.allDeadlocks(), this.topFindingTerms()));
   readonly recurringWaits = computed(() => {
-    if (this.topFindingType() === 'deadlocks') return [];
-    const terms = this.topFindingTerms();
+    const terms = searchTerms(this.recurringWaitQuery());
     const waits = this.allRecurringWaits();
     if (!terms.length) return waits;
     return waits.filter(wait => {
@@ -76,7 +76,7 @@ export class ReportScreen implements OnInit {
       return terms.every(term => text.includes(term));
     });
   });
-  readonly filteringTopFindings = computed(() => this.topFindingTerms().length > 0 || this.topFindingType() !== 'all');
+  readonly filteringTopFindings = computed(() => this.topFindingTerms().length > 0);
   readonly captureFindingQuery = signal('');
   private readonly captureFindingTerms = computed(() => searchTerms(this.captureFindingQuery()));
   readonly filteringCaptureFindings = computed(() => this.captureFindingTerms().length > 0);
@@ -93,6 +93,9 @@ export class ReportScreen implements OnInit {
   });
   readonly selectingFindings = signal(false);
   readonly selectedFindings = signal(new Set<string>());
+  readonly matchingTopFindingIds = computed(() => this.deadlocks().map(finding => finding.findingId));
+  readonly matchingRecurringWaitIds = computed(() => this.recurringWaits().map(wait => wait.selectionId));
+  readonly matchingCaptureFindingIds = computed(() => this.otherFindings().map(finding => finding.findingId));
   readonly findingDrafts = signal(new Map<string, FindingPromptDraft>());
   readonly combinedPrompt = signal('');
   readonly combining = signal(false);
@@ -199,6 +202,22 @@ export class ReportScreen implements OnInit {
     this.selectedFindings.set(new Set());
   }
 
+  hasUnselectedMatches(ids: readonly string[]) {
+    const selected = this.selectedFindings();
+    return ids.some(id => !selected.has(id));
+  }
+
+  toggleMatchingFindings(ids: readonly string[]) {
+    const updateSelection = this.hasUnselectedMatches(ids) ? 'add' : 'delete';
+    this.selectedFindings.update(selected => {
+      const next = new Set(selected);
+      for (const id of ids) {
+        next[updateSelection](id);
+      }
+      return next;
+    });
+  }
+
   selectFinding(id: string, selected: boolean) {
     this.selectedFindings.update(current => {
       const next = new Set(current);
@@ -222,7 +241,8 @@ export class ReportScreen implements OnInit {
     if (!report || this.combining()) return;
     const selected = this.selectedFindings();
     const findings = report.findings.filter(finding => selected.has(finding.findingId));
-    if (!findings.length) return;
+    const waits = this.allRecurringWaits().filter(wait => selected.has(wait.selectionId));
+    if (!findings.length && !waits.length) return;
 
     const connection = this.sourceConnection();
     const drafts = this.findingDrafts();
@@ -243,6 +263,16 @@ export class ReportScreen implements OnInit {
           const prepared = await this.findingPrompts.prepare(report.analysisId, finding, connection);
           sections.push(prepared.section);
         }
+      }
+      for (const wait of waits) {
+        sections.push([
+          'Recurring Monitor Wait',
+          `Thread: ${wait.threadName || 'Unnamed thread'}`,
+          `Monitor: ${wait.monitor}`,
+          `Observed waiting to acquire in dumps: ${wait.parts.join(', ')}`,
+          `Top frame: ${wait.topFrame}`,
+          'Compare captures from the same JVM. These snapshots do not establish how long the thread was blocked between captures.',
+        ].join('\n'));
       }
       if (dialog.open) this.combinedPrompt.set(combinedFindingPrompt(sections));
     } catch (error) {
@@ -359,7 +389,7 @@ export class ReportScreen implements OnInit {
       this.sourceConnection.set(null);
       this.findingDrafts.set(new Map());
       this.topFindingQuery.set('');
-      this.topFindingType.set('all');
+      this.recurringWaitQuery.set('');
       this.searchCaptureFindings('');
       this.selectedFindings.set(new Set());
       this.selectingFindings.set(false);

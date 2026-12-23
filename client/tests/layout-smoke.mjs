@@ -206,7 +206,7 @@ try {
   await evaluate(`document.querySelector('.upload-heading button').click()`);
   await until(`location.pathname.startsWith('/reports/')
     && document.querySelector('.finding-card.deadlock h3')?.textContent.trim() === 'Monitor Deadlock'
-    && document.querySelector('.recurring-waits li')?.textContent.includes('2 of 2 analyzed captures')`);
+    && document.querySelector('.top-findings + .recurring-waits .finding-card')?.textContent.includes('2 of 2 analyzed captures')`);
   await cdp('Emulation.setDeviceMetricsOverride', { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
   assert(await evaluate(`[...document.querySelectorAll('.findings-header')].every(header => {
     const title = header.querySelector('h2').getBoundingClientRect();
@@ -217,12 +217,7 @@ try {
   await cdp('Emulation.setDeviceMetricsOverride', { width: 280, height: 640, deviceScaleFactor: 1, mobile: false });
   assert(await evaluate(`document.documentElement.scrollWidth === document.documentElement.clientWidth
     && [...document.querySelectorAll('.findings-header')].every(header =>
-      header.querySelector('h2').getBoundingClientRect().bottom <= header.querySelector('.findings-filters').getBoundingClientRect().top)
-    && (() => {
-      const search = document.querySelector('.top-findings input').getBoundingClientRect();
-      const type = document.querySelector('.top-findings select').getBoundingClientRect();
-      return search.right <= type.left && Math.abs(search.top - type.top) < 1;
-    })()`), 'Findings controls stay side by side on narrow screens without horizontal scrolling');
+      header.querySelector('h2').getBoundingClientRect().bottom <= header.querySelector('.findings-filters').getBoundingClientRect().top)`), 'Findings filters fit narrow screens without horizontal scrolling');
   await cdp('Emulation.setDeviceMetricsOverride', { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
   assert(await evaluate(`document.querySelector('.findings-page-label')?.textContent.trim() === 'Page 1 of 2'
     && document.querySelectorAll('.per-capture-findings .finding-card').length === 5`), 'Sample has five findings on the first page');
@@ -250,18 +245,18 @@ try {
   })()`);
   await evaluate("document.querySelector('.combine-prompts-trigger').click()");
   await until(`document.querySelector('.combine-toolbar button[aria-haspopup=dialog]').disabled
-    && document.querySelectorAll('.finding-checkbox').length === 2`);
+    && document.querySelectorAll('.finding-checkbox').length === 3`);
   await evaluate("document.querySelector('.finding-card.deadlock .finding-checkbox').click()");
   await evaluate("document.querySelector('.per-capture-findings .finding-checkbox').click()");
   await evaluate("document.querySelector('.findings-pagination button:first-of-type').click()");
   await until(`document.querySelector('.findings-page-label').textContent.trim() === 'Page 1 of 2'
     && document.querySelector('.combine-toolbar [role=status]').textContent.includes('2 selected')`);
   await evaluate(`(() => {
-    const type = document.querySelector('.top-findings .findings-filters select');
-    type.value = 'deadlocks';
-    type.dispatchEvent(new Event('change', { bubbles: true }));
+    const search = document.querySelector('.recurring-waits input[type=search]');
+    search.value = 'no-matching-wait';
+    search.dispatchEvent(new Event('input', { bubbles: true }));
   })()`);
-  await until(`!document.querySelector('.recurring-waits')
+  await until(`!document.querySelector('.recurring-waits .finding-card')
     && document.querySelector('.finding-card.deadlock .finding-checkbox').checked
     && document.querySelectorAll('.per-capture-findings .finding-checkbox').length === 5
     && document.querySelector('.combine-toolbar [role=status]').textContent.includes('2 selected')`);
@@ -278,16 +273,18 @@ try {
     search.dispatchEvent(new Event('input', { bubbles: true }));
   })()`);
   await until(`document.querySelector('.per-capture-findings').textContent.includes('No per-capture findings match your search.')
-    && document.querySelector('.finding-card.deadlock .finding-checkbox').checked`);
+    && document.querySelector('.finding-card.deadlock .finding-checkbox').checked
+    && document.querySelector('.top-findings .select-all-matches').textContent.trim() === 'Unselect All'
+    && document.querySelector('.per-capture-findings .select-all-matches').disabled`);
   await evaluate(`(() => {
     const search = document.querySelector('.top-findings input');
-    const type = document.querySelector('.top-findings select');
+    const waits = document.querySelector('.recurring-waits input[type=search]');
     search.value = '';
     search.dispatchEvent(new Event('input', { bubbles: true }));
-    type.value = 'all';
-    type.dispatchEvent(new Event('change', { bubbles: true }));
+    waits.value = '';
+    waits.dispatchEvent(new Event('input', { bubbles: true }));
   })()`);
-  await until(`document.querySelector('.recurring-waits') && !document.querySelector('.per-capture-findings .finding-checkbox')`);
+  await until(`document.querySelector('.recurring-waits .finding-card') && !document.querySelector('.per-capture-findings .finding-checkbox')`);
   await evaluate(`(() => {
     const search = document.querySelector('.per-capture-findings .findings-filters input');
     search.value = '';
@@ -317,6 +314,35 @@ try {
   await evaluate("document.querySelector('.combine-toolbar .text-button').click()");
   await until("!document.querySelector('.finding-checkbox')");
   await evaluate(`(() => {
+    const search = document.querySelector('.per-capture-findings input[type=search]');
+    search.value = 'blocked';
+    search.dispatchEvent(new Event('input', { bubbles: true }));
+    document.querySelector('.combine-prompts-trigger').click();
+  })()`);
+  await until(`!document.querySelector('.per-capture-findings .select-all-matches')?.disabled && !document.querySelector('.recurring-waits .select-all-matches').disabled`);
+  await evaluate("document.querySelector('.recurring-waits .select-all-matches').click()");
+  await until("document.querySelector('.recurring-waits .finding-checkbox')?.checked && !document.querySelector('.finding-card.deadlock .finding-checkbox').checked");
+  await evaluate("document.querySelector('.combine-toolbar button[aria-haspopup=dialog]').click()");
+  await until(`document.querySelector('.combined-prompt-dialog textarea')?.value.includes('Recurring Monitor Wait')
+    && document.querySelector('.combined-prompt-dialog textarea')?.value.includes('Observed waiting to acquire in dumps: 1, 2')`);
+  await evaluate("document.querySelector('.combined-prompt-dialog .dialog-header button').click()");
+  await evaluate("document.querySelector('.recurring-waits .select-all-matches').click()");
+  await until("document.querySelector('.recurring-waits .finding-checkbox')?.checked === false");
+  await evaluate("document.querySelector('.per-capture-findings .select-all-matches').click()");
+  await until(`document.querySelector('.combine-toolbar [role=status]').textContent.includes('6 selected')
+    && document.querySelectorAll('.per-capture-findings .finding-checkbox:checked').length === 5
+    && document.querySelector('.per-capture-findings .select-all-matches').textContent.trim() === 'Unselect All'`);
+  await evaluate("document.querySelector('.findings-pagination button:last-child').click()");
+  await until(`document.querySelector('.findings-page-label')?.textContent.trim() === 'Page 2 of 2'
+    && document.querySelector('.per-capture-findings .finding-checkbox')?.checked`);
+  await evaluate("document.querySelector('.per-capture-findings .select-all-matches').click()");
+  await until(`document.querySelector('.combine-toolbar [role=status]').textContent.includes('0 selected')
+    && !document.querySelector('.per-capture-findings .finding-checkbox')?.checked
+    && document.querySelector('.per-capture-findings .select-all-matches').textContent.trim() === 'Select All'`);
+  await until(`document.querySelector('.finding-card.deadlock .finding-checkbox')?.checked === false`);
+  await evaluate("document.querySelector('.combine-toolbar .text-button').click()");
+  await until("!document.querySelector('.finding-checkbox')");
+  await evaluate(`(() => {
     const preview = document.querySelector('.finding-card.deadlock .prompt-preview');
     if (preview.getAttribute('aria-expanded') === 'false') preview.click();
   })()`);
@@ -332,6 +358,15 @@ try {
     return dialog.open && repository.value === 'apache/commons-lang' && /^[a-f0-9]{40}$/.test(commit.value)
       && root.value === 'src/main/java' && document.querySelector('.source-origin').textContent.includes('Bundled Sample Source');
   })()`), 'Sample values fill the form without changing the active repository');
+  await evaluate("document.querySelector('.source-form-actions .secondary').click()");
+  await until("document.querySelectorAll('.repository-fields').length === 2");
+  await evaluate(`(() => {
+    const inputs = document.querySelectorAll('.repository-fields')[1].querySelectorAll('input');
+    ['example/service', 'b'.repeat(40), 'service/src/main/java'].forEach((value, index) => {
+      inputs[index].value = value;
+      inputs[index].dispatchEvent(new Event('input', { bubbles: true }));
+    });
+  })()`);
   await evaluate(`document.querySelector('.source-form button[type=submit]').click()`);
   await until(`!document.querySelector('.source-dialog').open
     && [...document.querySelectorAll('.intro [role=status]')].some(status =>
@@ -353,12 +388,3 @@ try {
   }
   await rm(profile, { recursive: true, force: true });
 }
-  await evaluate("document.querySelector('.source-form-actions .secondary').click()");
-  await until("document.querySelectorAll('.repository-fields').length === 2");
-  await evaluate(`(() => {
-    const inputs = document.querySelectorAll('.repository-fields')[1].querySelectorAll('input');
-    ['example/service', 'b'.repeat(40), 'service/src/main/java'].forEach((value, index) => {
-      inputs[index].value = value;
-      inputs[index].dispatchEvent(new Event('input', { bubbles: true }));
-    });
-  })()`);

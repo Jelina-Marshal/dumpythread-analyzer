@@ -79,50 +79,77 @@
       </div>
     }
 
-    @if (topFindingCount()) {
+    @if (allDeadlocks().length) {
       <section class="panel section-panel top-findings">
         <header class="findings-header">
           <h2>Top Findings</h2>
           <div class="filters findings-filters">
+            <ng-container [ngTemplateOutlet]="matchSelection" [ngTemplateOutletContext]="{ ids: matchingTopFindingIds(), section: 'Top Findings' }" />
             <input #topSearch type="search" maxlength="200" aria-label="Search Top Findings" placeholder="Search top findings"
                    [value]="topFindingQuery()" (input)="topFindingQuery.set(topSearch.value)" />
-            @if (allDeadlocks().length && allRecurringWaits().length) {
-              <select #type aria-label="Top finding type" [value]="topFindingType()" (change)="topFindingType.set(type.value)">
-                <option value="all">All Types</option>
-                <option value="deadlocks">Deadlocks</option>
-                <option value="waits">Recurring Monitor Waits</option>
-              </select>
-            }
           </div>
         </header>
         @if (filteringTopFindings()) {
-          <p class="muted findings-match-count" role="status">{{ deadlocks().length + recurringWaits().length }} of {{ topFindingCount() }} matches</p>
+          <p class="muted findings-match-count" role="status">{{ deadlocks().length }} of {{ allDeadlocks().length }} matches</p>
         }
-        @if (!deadlocks().length && !recurringWaits().length) {
+        @if (!deadlocks().length) {
           <p class="muted">No top findings match those filters.</p>
         }
         @for (finding of deadlocks(); track finding.findingId) {
           <ng-container [ngTemplateOutlet]="reportFinding" [ngTemplateOutletContext]="{ $implicit: finding }" />
         }
-        @if (recurringWaits().length) {
-          <div class="recurring-waits">
-            <h3>Recurring Monitor Waits</h3>
-            <p class="muted">Compare captures from the same JVM. A match across snapshots does not show how long the thread was blocked between them.</p>
-            <ul class="lock-list">
-              @for (wait of recurringWaits().slice(0, 5); track $index) {
-                <li>
-                  <strong>{{ wait.threadName || 'Unnamed thread' }}</strong>
-                  waited to acquire <code>{{ wait.monitor }}</code>
-                  in {{ wait.parts.length }} of {{ data.dumps.length }} analyzed captures
-                  (dumps {{ wait.parts.join(', ') }}).
-                  <br /><code>{{ wait.topFrame }}</code>
-                </li>
-              }
-            </ul>
-            @if (recurringWaits().length > 5) {
-              <p class="muted">Showing 5 of {{ recurringWaits().length }} recurring waits.</p>
-            }
+      </section>
+    }
+    @if (allRecurringWaits().length) {
+      <section class="panel section-panel recurring-waits">
+        <header class="findings-header">
+          <h2>Recurring Monitor Waits</h2>
+          <div class="filters findings-filters">
+            <ng-container [ngTemplateOutlet]="matchSelection" [ngTemplateOutletContext]="{ ids: matchingRecurringWaitIds(), section: 'Recurring Monitor Waits' }" />
+            <input #waitSearch type="search" maxlength="200" aria-label="Search Recurring Monitor Waits"
+                   placeholder="Search recurring waits" [value]="recurringWaitQuery()" (input)="recurringWaitQuery.set(waitSearch.value)" />
           </div>
+        </header>
+        @if (recurringWaitQuery().trim()) {
+          <p class="muted findings-match-count" role="status">{{ recurringWaits().length }} of {{ allRecurringWaits().length }} matches</p>
+        }
+        @if (!recurringWaits().length) {
+          <p class="muted">No recurring monitor waits match your search.</p>
+        } @else {
+          <p class="muted">Compare captures from the same JVM. A match across snapshots does not show how long the thread was blocked between them.</p>
+          @for (wait of (selectingFindings() ? recurringWaits() : recurringWaits().slice(0, 5)); track wait.selectionId) {
+            <article class="finding-card" [class.finding-selected]="selectingFindings() && selectedFindings().has(wait.selectionId)">
+              <div class="finding-label">
+                @if (selectingFindings()) {
+                  <input #includeWait class="finding-checkbox" type="checkbox" [checked]="selectedFindings().has(wait.selectionId)"
+                         [attr.aria-label]="'Include recurring monitor wait for ' + (wait.threadName || 'unnamed thread')"
+                         (change)="selectFinding(wait.selectionId, includeWait.checked)" />
+                }
+                <h4>{{ wait.threadName || 'Unnamed thread' }}</h4>
+              </div>
+              <p>Waited to acquire <code>{{ wait.monitor }}</code>
+                in {{ wait.parts.length }} of {{ data.dumps.length }} analyzed captures
+                (dumps {{ wait.parts.join(', ') }}).</p>
+              <p><strong class="recurring-wait-label">Waiting at</strong><code>{{ wait.topFrame }}</code></p>
+              @if (wait.captureOwners?.length) {
+                <ul class="lock-list">
+                  @for (owner of wait.captureOwners; track owner.part) {
+                    <li>
+                      <strong class="recurring-wait-label">Dump {{ owner.part }}</strong>
+                      @if (owner.ownerThreadId) {
+                        Held by {{ owner.ownerName || 'an unnamed thread' }}.
+                      } @else {
+                        Lock owner unavailable.
+                      }
+                    </li>
+                  }
+                </ul>
+              }
+            </article>
+          }
+          @if (!selectingFindings() && recurringWaits().length > 5) {
+            <p class="muted">Showing 5 of {{ recurringWaits().length }} recurring waits.</p>
+          }
         }
       </section>
     }
@@ -130,13 +157,14 @@
       <section class="panel section-panel per-capture-findings">
         <header class="findings-header">
           <h2 #findingsHeading class="findings-heading" tabindex="-1">
-            {{ topFindingCount() ? 'Per-Capture Findings' : 'Findings' }}
+            {{ allDeadlocks().length || allRecurringWaits().length ? 'Per-Capture Findings' : 'Findings' }}
             @if (findingsPageCount()) {
               <span class="muted findings-page-label">Page {{ findingsPage() }} of {{ findingsPageCount() }}</span>
             }
           </h2>
           @if (allCaptureFindings().length) {
             <div class="filters findings-filters">
+              <ng-container [ngTemplateOutlet]="matchSelection" [ngTemplateOutletContext]="{ ids: matchingCaptureFindingIds(), section: 'Per-Capture Findings' }" />
               <input #captureSearch type="search" maxlength="200" aria-label="Search Per-Capture Findings" placeholder="Search per-capture findings"
                      [value]="captureFindingQuery()" (input)="searchCaptureFindings(captureSearch.value)" />
             </div>
@@ -427,3 +455,12 @@
                        (cancelled)="addDumpsDialog.close()" />
   }
 </dialog>
+
+<ng-template #matchSelection let-ids="ids" let-section="section">
+  @if (selectingFindings()) {
+    @let unselect = ids.length && !hasUnselectedMatches(ids);
+    @let label = unselect ? 'Unselect All' : 'Select All';
+    <button class="button primary select-all-matches" type="button" [disabled]="!ids.length || combining()"
+            [attr.aria-label]="label + ' in ' + section" (click)="toggleMatchingFindings(ids)">{{ label }}</button>
+  }
+</ng-template>
