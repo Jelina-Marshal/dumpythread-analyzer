@@ -113,6 +113,25 @@ class AnalysisControllersTest {
     }
 
     @Test
+    void acceptsMultiplePinnedSourceConnectionsAndValidatesEachRoot() throws Exception {
+        String path = upload(THREADS.replace("example.Worker.run", "java.lang.Thread.run"))
+                + "/findings/blocked-1-1/source";
+        String connections = """
+                [
+                  {"repository":"example/service","commit":"%s","sourceRoot":"app/src/main/java"},
+                  {"repository":"example/library","commit":"%s","sourceRoot":"lib/src/main/java"}
+                ]
+                """.formatted("a".repeat(40), "b".repeat(40));
+        mvc.perform(post(path).contentType(MediaType.APPLICATION_JSON).content(connections))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.source").value(containsString("example/library")))
+                .andExpect(jsonPath("$.matches").isEmpty());
+        mvc.perform(post(path).contentType(MediaType.APPLICATION_JSON)
+                        .content(connections.replace("lib/src/main/java", "../private")))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
     void skipsIdenticalBytesWithinOneUploadAndKeepsOriginalPartNumbers() throws Exception {
         String location = mvc.perform(multipart(PATH)
                         .file(dump("capture.txt", THREADS))

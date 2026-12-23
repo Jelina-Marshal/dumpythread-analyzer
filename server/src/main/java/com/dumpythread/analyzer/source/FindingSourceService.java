@@ -7,6 +7,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.stream.Collectors;
 
 import com.dumpythread.analyzer.analysis.AnalysisReport;
 import com.dumpythread.analyzer.analysis.AnalysisReport.Finding;
@@ -20,6 +21,7 @@ import org.springframework.web.server.ResponseStatusException;
 
 @Service
 public class FindingSourceService {
+    private static final int MAX_REPOSITORIES = 4;
     private static final int MAX_MATCHES = 4;
     private static final int MAX_FILES = 5;
     private static final int MAX_FRAMES_PER_THREAD = 8;
@@ -32,7 +34,26 @@ public class FindingSourceService {
 
     public SourceReport locate(AnalysisReport report, Finding finding, boolean sample, String repository,
                                String commit, String sourceRoot) {
-        Selection selection = Selection.create(sample, repository.strip(), commit.strip(), sourceRoot.strip());
+        return locateIn(report, finding, List.of(Selection.create(sample, repository.strip(), commit.strip(), sourceRoot.strip())));
+    }
+
+    public SourceReport locate(AnalysisReport report, Finding finding, List<RepositoryConnection> repositories) {
+        if (repositories.isEmpty() || repositories.size() > MAX_REPOSITORIES) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Select one to four repository connections.");
+        }
+        List<Selection> selections = repositories.stream().map(FindingSourceService::selection).distinct().toList();
+        return locateIn(report, finding, selections);
+    }
+
+    private static Selection selection(RepositoryConnection repository) {
+        if (repository == null || repository.repository() == null || repository.commit() == null
+                || repository.sourceRoot() == null) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Each connection requires a repository, commit, and source root.");
+        }
+        return Selection.create(false, repository.repository().strip(), repository.commit().strip(), repository.sourceRoot().strip());
+    }
+
+    private SourceReport locateIn(AnalysisReport report, Finding finding, List<Selection> selections) {
         Map<String, String> participants = new LinkedHashMap<>();
         if (finding.threadId() != null) participants.put(finding.threadId(), "Waiting Thread");
         for (MonitorWait wait : finding.monitorWaits()) {
@@ -46,35 +67,49 @@ public class FindingSourceService {
         report.dumps().stream().filter(dump -> dump.part() == finding.part())
                 .flatMap(dump -> dump.threads().stream()).forEach(thread -> threads.put(thread.threadId(), thread));
 
-        Map<String, Optional<JavaSource>> files = new HashMap<>();
+        Map<Selection, Map<String, Optional<JavaSource>>> files = new HashMap<>();
         List<SourceMatch> matches = new ArrayList<>();
         for (var participant : participants.entrySet()) {
             ThreadDetails thread = threads.get(participant.getKey());
             if (thread != null) {
-                findMatch(thread, participant.getValue(), finding.kind(), selection, files).ifPresent(matches::add);
+                matches.addAll(findMatches(thread, participant.getValue(), finding.kind(), selections, files,
+                        MAX_MATCHES - matches.size()));
             }
             if (matches.size() == MAX_MATCHES) break;
         }
-        return new SourceReport(selection.label(), selection.sample(), List.copyOf(matches));
+        String label = selections.stream().map(Selection::label).distinct().collect(Collectors.joining(", "));
+        return new SourceReport(label, selections.getFirst().sample(), List.copyOf(matches));
     }
 
-    private Optional<SourceMatch> findMatch(ThreadDetails thread, String role, String kind, Selection selection,
-                                           Map<String, Optional<JavaSource>> files) {
+    private List<SourceMatch> findMatches(ThreadDetails thread, String role, String kind, List<Selection> selections,
+                                          Map<Selection, Map<String, Optional<JavaSource>>> files, int remaining) {
+        Map<Selection, SourceMatch> matches = new LinkedHashMap<>();
         for (String text : thread.stack().stream().limit(MAX_FRAMES_PER_THREAD).toList()) {
             StackSourceFrame frame = StackSourceFrame.parse(text).orElse(null);
             if (frame == null || frame.packageName().startsWith("java.") || frame.packageName().startsWith("jdk.")) {
                 continue;
             }
-            String path = selection.path(frame);
-            if (!files.containsKey(path) && files.size() == MAX_FILES) continue;
-            JavaSource file = files.computeIfAbsent(path, ignored -> read(selection, path, frame.filename())).orElse(null);
-            if (file != null && file.matches(frame)) {
-                return Optional.of(new SourceMatch(thread.name(), role, path, frame.line(),
-                        selection.lineUrl(path, frame.line()), file.excerpt(frame.line()),
-                        suggestion(kind, role, file.lines().get(frame.line() - 1))));
-            }
+            matchFrame(thread, role, kind, selections, files, frame)
+                    .ifPresent(match -> matches.putIfAbsent(match.selection(), match.source()));
+            if (matches.size() >= Math.min(remaining, selections.size())) break;
         }
-        return Optional.empty();
+        return List.copyOf(matches.values());
+    }
+
+    private Optional<LocatedMatch> matchFrame(ThreadDetails thread, String role, String kind, List<Selection> selections,
+                                            Map<Selection, Map<String, Optional<JavaSource>>> files, StackSourceFrame frame) {
+        LocatedMatch match = null;
+        for (Selection selection : selections) {
+            Map<String, Optional<JavaSource>> repositoryFiles = files.computeIfAbsent(selection, ignored -> new HashMap<>());
+            String path = selection.path(frame);
+            if (!repositoryFiles.containsKey(path) && repositoryFiles.size() >= MAX_FILES) return Optional.empty();
+            JavaSource file = repositoryFiles.computeIfAbsent(path, ignored -> read(selection, path, frame.filename())).orElse(null);
+            if (file == null || !file.matches(frame)) continue;
+            if (match != null) return Optional.empty();
+            match = new LocatedMatch(selection, new SourceMatch(thread.name(), role, path, frame.line(), selection.lineUrl(path, frame.line()),
+                    file.excerpt(frame.line()), suggestion(kind, role, file.lines().get(frame.line() - 1)), selection.label()));
+        }
+        return Optional.ofNullable(match);
     }
 
     private Optional<JavaSource> read(Selection selection, String path, String filename) {
@@ -104,8 +139,12 @@ public class FindingSourceService {
                 + "Check what the monitor protects before changing the synchronized section.";
     }
 
+    private record LocatedMatch(Selection selection, SourceMatch source) {}
+
+    public record RepositoryConnection(String repository, String commit, String sourceRoot) {}
+
     public record SourceReport(String source, boolean sample, List<SourceMatch> matches) {}
 
     public record SourceMatch(String threadName, String role, String path, int line, String url,
-                              List<SourceLine> excerpt, String suggestion) {}
+                              List<SourceLine> excerpt, String suggestion, String source) {}
 }

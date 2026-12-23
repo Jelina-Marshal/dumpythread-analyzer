@@ -19,7 +19,7 @@
 - [x] Implement the four read APIs for a report, its threads, a thread detail, and finding-specific guidance.
 - [x] Build the Angular upload and report screens, including thread filters, editable finding prompts, and a combined prompt for selected findings. Prompt generation uses the existing analysis APIs and requires no repository connection.
 - [x] Add a sample analysis to the upload screen using two synthetic captures that demonstrate a monitor deadlock and a recurring wait.
-- [x] Add read-only source suggestions for the bundled sample and public GitHub repositories at a supplied commit. Private repository connections and GitHub write actions are pending.
+- [x] Add read-only source suggestions for the bundled sample and up to four public GitHub connections per analysis, each with a deployed commit and Java source root. Private repository connections and GitHub write actions are pending.
 - [x] Add a multicolored thread background to the upload screen that responds to mouse hover and stays static on touch devices and with reduced motion enabled.
 - [x] Add synchronous multipart upload validation and JVM dump format detection. The POST parses and summarizes synchronously. Background processing and optional source uploads are pending.
 - [ ] Add authentication, per-analysis ownership checks, and upload throttling and worker isolation before any shared deployment. The current upload API defaults to loopback with no login.
@@ -39,7 +39,7 @@
 - `GET /api/analyses/{analysisId}/export` downloads JSON with the report summary and the parsed captures, including full thread stacks and recorded locks and waits.
 - `GET /api/analyses/{analysisId}/export/threads` downloads a CSV with one row per captured thread, including its state, top stack frame, and any linked blocked monitor and owner.
 - `GET /api/analyses/{analysisId}/export/csv` downloads a ZIP with separate CSV files for captures, threads, findings, recurring waits, stack frames, locks, and monitor ownership evidence.
-- `GET /api/analyses/{analysisId}/findings/{findingId}/source` checks captured Java frames against the bundled sample or a public GitHub repository at a supplied commit and source root. It returns matching excerpts and investigation suggestions. Source lookups do not retain source files after the request.
+- `GET /api/analyses/{analysisId}/findings/{findingId}/source` checks captured Java frames against the bundled sample or a public GitHub repository at a supplied commit and source root. It returns matching excerpts and investigation suggestions. POST to the same route with an array of repository connections to match across repositories. Frames with multiple matching connections are skipped. Source lookups do not retain source files after the request.
 
 ## Proposed server APIs
 

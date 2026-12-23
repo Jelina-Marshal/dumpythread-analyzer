@@ -120,7 +120,8 @@ function buildFindingSection(
 
 function promptSourceContext(connection: SourceConnection | null, source: FindingSource | null): string[] {
   if (!connection) return [];
-  const reference = connection.sample ? 'Bundled Sample Source' : `${connection.repository} @ ${connection.commit}`;
+  const reference = connection.sample ? 'Bundled Sample Source'
+    : connection.repositories.map(repo => `${repo.repository} @ ${repo.commit}`).join(', ');
   if (!source) return [`Selected source: ${reference}. Source lookup was unavailable. Use the captured stack and verify the line before suggesting an edit.`];
   if (!source.matches.length) return [
     `Selected source: ${reference}. No line matched the available frames. Review the deployed revision and source root before suggesting an edit.`,
@@ -129,7 +130,7 @@ function promptSourceContext(connection: SourceConnection | null, source: Findin
   return [
     `Matched source excerpts from ${reference}:`,
     ...source.matches.flatMap(match => [
-      `  ${match.role}: ${match.path}:${match.line}${match.url ? ' · ' + match.url : ''}`,
+      `  ${match.role} (${match.source}): ${match.path}:${match.line}${match.url ? ' · ' + match.url : ''}`,
       ...match.excerpt.map(line => `  ${line.number === match.line ? '>' : ' '} ${line.number} | ${line.text}`),
       `  Suggested investigation at this location: ${match.suggestion}`,
     ]),

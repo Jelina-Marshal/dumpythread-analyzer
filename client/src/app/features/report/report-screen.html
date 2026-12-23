@@ -23,8 +23,8 @@
               <button class="button secondary combine-prompts-trigger" type="button" [attr.aria-pressed]="selectingFindings()"
                       [disabled]="combining()" (click)="toggleFindingSelection()">Combine Prompts</button>
             }
-            <button class="button secondary" type="button" aria-haspopup="dialog" (click)="sourceDialog.showModal()">
-              {{ sourceConnection() && !sourceConnection()?.sample ? 'Change Repository' : 'Connect Repository' }}
+            <button class="button secondary" type="button" aria-haspopup="dialog" (click)="openRepositories(sourceDialog)">
+              {{ sourceConnection() && !sourceConnection()?.sample ? 'Manage Repositories' : 'Connect Repositories' }}
             </button>
             <button class="button secondary" type="button" aria-haspopup="dialog" (click)="openExport(exportDialog)">
               Export Report
@@ -37,8 +37,11 @@
       @if (sourceConnection(); as selectedSource) {
         @if (!selectedSource.sample) {
           <p class="muted" role="status">
-            Source repository: <strong>{{ selectedSource.repository }}</strong>
-            (<code [attr.title]="selectedSource.commit">{{ selectedSource.commit.slice(0, 7) }}</code>).
+            Source repositories
+            @for (connection of selectedSource.repositories; track $index) {
+              <strong>{{ connection.repository }}</strong>
+              (<code [attr.title]="connection.commit">{{ connection.commit.slice(0, 7) }}</code>){{ $last ? '.' : ', ' }}
+            }
             @if (data.findings.length) {
               Select <strong>View Source</strong> on a finding to look up the matching code.
             } @else {
@@ -340,28 +343,42 @@
 
 <dialog #sourceDialog class="source-dialog" aria-labelledby="source-dialog-title" closedby="any"
         (click)="dismissOnBackdrop($event, sourceDialog)">
-  @let connection = sourceConnection();
-  <form class="source-form" (submit)="$event.preventDefault(); connectRepository(repository.value, commit.value, sourceRoot.value, sourceDialog)">
+  <form class="source-form" (submit)="$event.preventDefault(); connectRepositories(sourceDialog)">
     <div class="dialog-header source-form-header">
-      <h2 id="source-dialog-title">Connect Repository</h2>
-      <button class="button secondary" type="button" (click)="fillSampleRepository(repository, commit, sourceRoot)">Use Sample Data</button>
+      <h2 id="source-dialog-title">Source Repositories</h2>
+      <button class="button secondary" type="button" [disabled]="!repositoryDrafts().length" (click)="fillSampleRepository()">Use Sample Data</button>
     </div>
-    <p class="muted">Use a public GitHub repository and the commit used for the captured build.</p>
-    <label>GitHub Repository
-      <input #repository required autofocus placeholder="owner/repository" maxlength="140"
-             [value]="connection && !connection.sample ? connection.repository : ''" />
-    </label>
-    <label>Deployed Commit SHA
-      <input #commit required pattern="[A-Fa-f0-9]{40}" title="Enter the full 40-character Git commit SHA"
-             [value]="connection && !connection.sample ? connection.commit : ''" />
-    </label>
-    <label>Java Source Root
-      <input #sourceRoot maxlength="160" aria-describedby="source-root-hint"
-             [value]="connection && !connection.sample ? connection.sourceRoot : 'src/main/java'" />
-    </label>
+    <p class="muted">Add up to {{ maxRepositories }} public GitHub source connections from the captured build.</p>
+    @for (row of repositoryDrafts(); track $index; let index = $index) {
+      <fieldset class="repository-fields">
+        <legend>
+          <span class="repository-heading">
+            <span>Connection {{ index + 1 }}</span>
+            @if (index > 0) {
+              <button class="text-button" type="button" [attr.aria-label]="'Remove connection ' + (index + 1)"
+                      (click)="removeRepository(index)"><span aria-hidden="true">×</span></button>
+            }
+          </span>
+        </legend>
+        <label>GitHub Repository
+          <input #repository required placeholder="owner/repository" maxlength="140"
+                 [value]="row.repository" (input)="editRepository(index, 'repository', repository.value)" />
+        </label>
+        <label>Deployed Commit SHA
+          <input #commit required pattern="[A-Fa-f0-9]{40}" maxlength="40" title="Enter the full 40-character Git commit SHA"
+                 [value]="row.commit" (input)="editRepository(index, 'commit', commit.value)" />
+        </label>
+        <label>Java Source Root
+          <input #sourceRoot maxlength="160" aria-describedby="source-root-hint"
+                 [value]="row.sourceRoot" (input)="editRepository(index, 'sourceRoot', sourceRoot.value)" />
+        </label>
+      </fieldset>
+    }
     <p id="source-root-hint" class="muted">Use a path relative to the repository. Leave blank if packages start at its root.</p>
     <div class="source-form-actions">
-      <button class="button primary" type="submit">Use Repository</button>
+      <button class="button secondary" type="button" [disabled]="repositoryDrafts().length >= maxRepositories"
+              (click)="addRepository()">Add Connection</button>
+      <button class="button primary" type="submit">Save Connections</button>
       <button class="text-button" type="button" (click)="sourceDialog.close()">Cancel</button>
     </div>
   </form>

@@ -48,6 +48,7 @@
         @for (match of source.matches; track $index) {
           <div class="source-match">
             <h4>{{ match.role }} · {{ match.threadName || 'Unnamed thread' }}</h4>
+            @if (!source.sample) { <p class="muted">{{ match.source }}</p> }
             @if (match.url) {
               <a [href]="match.url" target="_blank" rel="noopener noreferrer"><code>{{ match.path }}:{{ match.line }}</code></a>
             } @else {

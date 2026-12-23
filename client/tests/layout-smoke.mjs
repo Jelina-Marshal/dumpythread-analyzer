@@ -323,7 +323,7 @@ try {
   await until("document.querySelector('.finding-card.deadlock textarea')?.value.includes('User note for investigation.')");
   await evaluate(`if (!document.querySelector('.source-origin')) document.querySelector('.finding-card.deadlock .source-preview').click()`);
   await until("document.querySelector('.source-origin')?.textContent.includes('Bundled Sample Source')");
-  await evaluate(`[...document.querySelectorAll('.report-actions button')].find(button => button.textContent.trim() === 'Connect Repository').click()`);
+  await evaluate(`[...document.querySelectorAll('.report-actions button')].find(button => button.textContent.trim() === 'Connect Repositories').click()`);
   await until(`document.querySelector('.source-dialog').open`);
   await evaluate(`document.querySelector('.source-form-header button').click()`);
   assert(await evaluate(`(() => {
@@ -335,7 +335,8 @@ try {
   await evaluate(`document.querySelector('.source-form button[type=submit]').click()`);
   await until(`!document.querySelector('.source-dialog').open
     && [...document.querySelectorAll('.intro [role=status]')].some(status =>
-      status.textContent.includes('apache/commons-lang') && status.textContent.includes('View Source'))`);
+      status.textContent.includes('apache/commons-lang') && status.textContent.includes('example/service')
+      && status.textContent.includes('View Source'))`);
   assert(await evaluate(`document.querySelector('.finding-card.deadlock textarea').value.includes('User note for investigation.')
     && document.querySelector('.finding-card.deadlock .prompt-footer').textContent.includes('Refresh Prompt')`),
     'Changing the repository preserves prompt edits until the user refreshes');
@@ -352,3 +353,12 @@ try {
   }
   await rm(profile, { recursive: true, force: true });
 }
+  await evaluate("document.querySelector('.source-form-actions .secondary').click()");
+  await until("document.querySelectorAll('.repository-fields').length === 2");
+  await evaluate(`(() => {
+    const inputs = document.querySelectorAll('.repository-fields')[1].querySelectorAll('input');
+    ['example/service', 'b'.repeat(40), 'service/src/main/java'].forEach((value, index) => {
+      inputs[index].value = value;
+      inputs[index].dispatchEvent(new Event('input', { bubbles: true }));
+    });
+  })()`);

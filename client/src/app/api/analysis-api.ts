@@ -82,7 +82,13 @@ export interface Suggestion {
 export type ReportExportFormat = 'json' | 'zip';
 
 export type SourceConnection = { sample: true }
-  | { sample: false; repository: string; commit: string; sourceRoot: string };
+export interface RepositoryConnection {
+  repository: string;
+  commit: string;
+  sourceRoot: string;
+}
+
+  | { sample: false; repositories: readonly RepositoryConnection[] };
 
 export interface FindingSource {
   source: string;
@@ -96,6 +102,7 @@ export interface FindingSource {
     excerpt: { number: number; text: string }[];
     suggestion: string;
   }[];
+    source: string;
 }
 
 @Injectable({ providedIn: 'root' })
@@ -137,7 +144,10 @@ export class AnalysisApi {
   }
 
   findingSource(id: string, findingId: string, connection: SourceConnection) {
-    return this.http.get<FindingSource>(this.url(id, 'findings', findingId, 'source'), { params: connection });
+    const url = this.url(id, 'findings', findingId, 'source');
+    return connection.sample
+      ? this.http.get<FindingSource>(url, { params: { sample: true } })
+      : this.http.post<FindingSource>(url, connection.repositories);
   }
 
   private url(...segments: string[]) {

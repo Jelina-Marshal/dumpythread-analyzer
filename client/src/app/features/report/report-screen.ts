@@ -4,7 +4,7 @@ import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { catchError, firstValueFrom, map, of, Subject, switchMap, timer } from 'rxjs';
 
-import { AnalysisApi, apiError, Finding, Report, ReportExportFormat, reportExportError, SourceConnection, ThreadDetail, ThreadPage } from '../../api/analysis-api';
+import { AnalysisApi, apiError, Finding, Report, ReportExportFormat, reportExportError, RepositoryConnection, SourceConnection, ThreadDetail, ThreadPage } from '../../api/analysis-api';
 import { FindingCard } from './finding-card';
 import { combinedFindingPrompt, editedFindingSection, FindingPromptDraft, FindingPrompts, findingTitle } from './finding-prompts';
 import { UploadScreen } from '../upload/upload-screen';
@@ -279,15 +279,45 @@ export class ReportScreen implements OnInit {
     }
   }
 
-  connectRepository(repository: string, commit: string, sourceRoot: string, dialog: HTMLDialogElement) {
-    this.sourceConnection.set({ sample: false, repository: repository.trim(), commit: commit.trim(), sourceRoot: sourceRoot.trim() });
+  readonly maxRepositories = 4;
+  readonly repositoryDrafts = signal<RepositoryConnection[]>([]);
+
+  openRepositories(dialog: HTMLDialogElement) {
+    const connection = this.sourceConnection();
+    this.repositoryDrafts.set(connection && !connection.sample && connection.repositories.length
+      ? [...connection.repositories]
+      : [this.emptyRepository()]);
+    dialog.showModal();
+  }
+
+  addRepository() {
+    this.repositoryDrafts.update(rows => [...rows, this.emptyRepository()]);
+  }
+
+  removeRepository(index: number) {
+    this.repositoryDrafts.update(rows => rows.filter((_, row) => row !== index));
+  }
+
+  editRepository(index: number, field: keyof RepositoryConnection, value: string) {
+    this.repositoryDrafts.update(rows => rows.map((row, i) => i === index ? { ...row, [field]: value } : row));
+  }
+
+  fillSampleRepository() {
+    this.repositoryDrafts.update(rows => [SAMPLE_REPOSITORY, ...rows.slice(1)]);
+  }
+
+  connectRepositories(dialog: HTMLDialogElement) {
+    const repositories = this.repositoryDrafts().map(row => ({
+      repository: row.repository.trim(),
+      commit: row.commit.trim(),
+      sourceRoot: row.sourceRoot.trim(),
+    }));
+    this.sourceConnection.set(repositories.length ? { sample: false, repositories } : null);
     dialog.close();
   }
 
-  fillSampleRepository(repository: HTMLInputElement, commit: HTMLInputElement, sourceRoot: HTMLInputElement) {
-    repository.value = SAMPLE_REPOSITORY.repository;
-    commit.value = SAMPLE_REPOSITORY.commit;
-    sourceRoot.value = SAMPLE_REPOSITORY.sourceRoot;
+  private emptyRepository(): RepositoryConnection {
+    return { repository: '', commit: '', sourceRoot: 'src/main/java' };
   }
 
   async exportReport(format: ReportExportFormat, dialog: HTMLDialogElement) {
