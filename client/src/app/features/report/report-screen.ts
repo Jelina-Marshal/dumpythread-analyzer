@@ -8,6 +8,7 @@ import { AnalysisApi, apiError, Finding, Report, ReportExportFormat, reportExpor
 import { FindingCard } from './finding-card';
 import { combinedFindingPrompt, editedFindingSection, FindingPromptDraft, FindingPrompts, findingTitle } from './finding-prompts';
 import { UploadScreen } from '../upload/upload-screen';
+import { UploadThreadBackground } from '../upload/upload-thread-background';
 
 const FORMAT_NAMES: Record<string, string> = {
   HOTSPOT_THREAD_PRINT: 'HotSpot thread dump',
@@ -42,7 +43,7 @@ function searchTerms(query: string) {
 }
 
 @Component({
-  imports: [RouterLink, DatePipe, DecimalPipe, NgTemplateOutlet, FindingCard, UploadScreen],
+  imports: [RouterLink, DatePipe, DecimalPipe, NgTemplateOutlet, FindingCard, UploadScreen, UploadThreadBackground],
   templateUrl: './report-screen.html',
 })
 export class ReportScreen implements OnInit {
