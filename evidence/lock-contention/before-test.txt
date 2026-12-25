@@ -1,0 +1,2 @@
+Exception in thread "main" java.lang.AssertionError: Independent work was blocked during the slow operation
+	at example.ContentionDemo.main(ContentionDemo.java:49)

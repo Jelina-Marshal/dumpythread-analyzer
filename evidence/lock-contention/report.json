@@ -1,0 +1,95 @@
+{
+  "analysisId": "d113aac1-1465-4ad9-b88d-50cd90c999ad",
+  "status": "COMPLETE",
+  "expiresAt": "2026-12-25T18:18:43.513998Z",
+  "dumps": [
+    {
+      "part": 1,
+      "format": "HOTSPOT_THREAD_PRINT",
+      "sizeBytes": 8534,
+      "captureTime": "2026-12-25 23:18:16",
+      "threadCount": 21,
+      "threadsMissingState": 7,
+      "threadsWithLockRecords": 6,
+      "findingCount": 1
+    },
+    {
+      "part": 2,
+      "format": "HOTSPOT_THREAD_PRINT",
+      "sizeBytes": 8534,
+      "captureTime": "2026-12-25 23:18:16",
+      "threadCount": 21,
+      "threadsMissingState": 7,
+      "threadsWithLockRecords": 6,
+      "findingCount": 1
+    }
+  ],
+  "threadCount": 42,
+  "findings": [
+    {
+      "findingId": "blocked-1-13",
+      "kind": "BLOCKED_THREAD",
+      "part": 1,
+      "threadId": "1-13",
+      "evidence": "Thread state was BLOCKED at capture.",
+      "monitorWaits": [
+        {
+          "waiterThreadId": "1-13",
+          "waiterName": "demo-waiter",
+          "monitor": "0x0000000397c1a460",
+          "ownerThreadId": "1-12",
+          "ownerName": "demo-lock-owner",
+          "ownerTopFrame": "java.lang.Thread.sleepNanos0(java.base@25.0.2/Native Method)"
+        }
+      ],
+      "threadName": "demo-waiter"
+    },
+    {
+      "findingId": "blocked-2-13",
+      "kind": "BLOCKED_THREAD",
+      "part": 2,
+      "threadId": "2-13",
+      "evidence": "Thread state was BLOCKED at capture.",
+      "monitorWaits": [
+        {
+          "waiterThreadId": "2-13",
+          "waiterName": "demo-waiter",
+          "monitor": "0x0000000397c1a460",
+          "ownerThreadId": "2-12",
+          "ownerName": "demo-lock-owner",
+          "ownerTopFrame": "java.lang.Thread.sleepNanos0(java.base@25.0.2/Native Method)"
+        }
+      ],
+      "threadName": "demo-waiter"
+    }
+  ],
+  "limitations": [
+    "Thread and lock details depend on what the capture includes.",
+    "A BLOCKED state describes the capture instant. It does not establish duration or root cause.",
+    "Deadlock findings require an explicit JVM summary or a cycle in captured monitor waits and ownership."
+  ],
+  "duplicatesSkipped": 0,
+  "recurringWaits": [
+    {
+      "threadName": "demo-waiter",
+      "monitor": "0x0000000397c1a460",
+      "topFrame": "example.SampleWorker.useLock(SampleWorker.java:17)",
+      "parts": [
+        1,
+        2
+      ],
+      "captureOwners": [
+        {
+          "part": 1,
+          "ownerThreadId": "1-12",
+          "ownerName": "demo-lock-owner"
+        },
+        {
+          "part": 2,
+          "ownerThreadId": "2-12",
+          "ownerName": "demo-lock-owner"
+        }
+      ]
+    }
+  ]
+}
