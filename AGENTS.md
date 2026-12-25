@@ -16,11 +16,12 @@
 
 - [x] Create the `server/` and `client/` directory skeleton. Pushed commit `5a3726c` to `origin/dev`.
 - [x] Configure Spring Boot 4.0.6 with Java 25 and Maven, and Angular 21.2 with npm. Both builds passed.
+- [x] Package the Angular UI and API in one Spring Boot JAR for local use. Start it with `sh run-local.sh`.
 - [x] Implement the four read APIs for a report, its threads, a thread detail, and finding-specific guidance.
 - [x] Build the Angular upload and report screens, including thread filters, editable finding prompts, and a combined prompt for selected findings. Users can select all matching findings across report pages and include recurring monitor waits in combined prompts. Prompt generation uses the existing analysis APIs and requires no repository connection.
 - [x] Add a sample analysis to the upload screen using two synthetic captures that demonstrate a monitor deadlock and a recurring wait.
-- [x] Add read-only source suggestions for the bundled sample and up to four public GitHub connections per analysis, each with a deployed commit and Java source root. Private repository connections and GitHub write actions are pending.
 - [x] Record a reproducible [lock-contention demo](evidence/lock-contention/README.md) with before and after JVM captures, the generated Codex prompt, and regression results.
+- [x] Add read-only source suggestions for the bundled sample and up to four public GitHub connections per analysis, each with a deployed commit and Java source root. Private repository connections and GitHub write actions are pending.
 - [x] Add a multicolored thread background to the upload screen that responds to mouse hover and stays static on touch devices and with reduced motion enabled.
 - [x] Add synchronous multipart upload validation and JVM dump format detection. The POST parses and summarizes synchronously. Background processing and optional source uploads are pending.
 - [ ] Add authentication, per-analysis ownership checks, and upload throttling and worker isolation before any shared deployment. The current upload API defaults to loopback with no login.
