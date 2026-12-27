@@ -324,6 +324,22 @@ class AnalysisControllersTest {
     }
 
     @Test
+    void filtersUnnamedThreadsByTheirDisplayedLabels() throws Exception {
+        String path = upload(THREADS.replace("worker-blocked", "").replace("worker-waiting", "")) + "/threads";
+
+        for (String name : new String[]{" BLOCKED THREAD-1 ", "Unknown thread (assigned: blocked thread-1)"}) {
+            mvc.perform(get(path).param("name", name).param("state", "BLOCKED"))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.total").value(1))
+                    .andExpect(jsonPath("$.items[0].threadId").value("1-1"))
+                    .andExpect(jsonPath("$.items[0].name").value(""));
+        }
+        mvc.perform(get(path).param("name", "unknown thread").param("state", "RUNNABLE"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.total").value(0));
+    }
+
+    @Test
     void returnsAnEmptyPageWhenNoThreadsMatchOrThePageIsPastTheEnd() throws Exception {
         String path = upload(THREADS) + "/threads";
 

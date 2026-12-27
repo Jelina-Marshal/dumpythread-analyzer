@@ -115,8 +115,10 @@ public class AnalysisReadController {
         String searchName = name.strip().toLowerCase(Locale.ROOT);
         List<String> searchStates = Arrays.stream(state.split(",")).map(String::strip)
                 .filter(value -> !value.isEmpty()).toList();
-        List<ThreadDetails> matches = threadsIn(reports.get(analysisId))
-                .filter(thread -> matches(thread, searchName, searchStates)).toList();
+        AnalysisReport report = reports.get(analysisId);
+        Map<String, String> assignedNames = searchName.isEmpty() ? Map.of() : assignedThreadNames(report);
+        List<ThreadDetails> matches = threadsIn(report)
+                .filter(thread -> matches(thread, searchName, searchStates, assignedNames)).toList();
         if (revealThreadId != null) {
             page = pageContaining(matches, revealThreadId, size);
         }
@@ -156,8 +158,11 @@ public class AnalysisReadController {
         }
     }
 
-    private static boolean matches(ThreadDetails thread, String name, List<String> states) {
-        return thread.name().toLowerCase(Locale.ROOT).contains(name)
+    private static boolean matches(ThreadDetails thread, String name, List<String> states,
+                                   Map<String, String> assignedNames) {
+        String assignedName = assignedNames.get(thread.threadId());
+        String displayName = assignedName == null ? thread.name() : "Unknown thread (assigned: " + assignedName + ")";
+        return displayName.toLowerCase(Locale.ROOT).contains(name)
                 && (states.isEmpty() || states.stream().anyMatch(state -> state.equalsIgnoreCase(thread.state())));
     }
 
