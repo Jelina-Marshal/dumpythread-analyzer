@@ -17,6 +17,7 @@
             "index": "src/index.html",
             "browser": "src/main.ts",
             "tsConfig": "tsconfig.json",
+            "optimization": { "styles": { "inlineCritical": false } },
             "styles": [
               "src/styles.css"
             ]

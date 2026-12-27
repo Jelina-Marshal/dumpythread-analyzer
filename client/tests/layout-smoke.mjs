@@ -434,9 +434,11 @@ try {
   await until(`!document.querySelector('.app-sidebar').open && document.activeElement.matches('.brand-mark')`);
   assert(await evaluate(`document.querySelector('.finding-card.deadlock textarea').value.includes('User note for investigation.')`),
     'Using the sidebar preserves the active report and its draft');
-  await cdp('Page.reload');
+  await cdp('Page.reload', { ignoreCache: true });
   await until(`!!document.querySelector('.report-layout .panel') && document.documentElement.dataset.theme === 'dark'`);
   assert.equal(await panelColor(), darkPanel, 'The selected theme survives reload');
+  assert(await evaluate(`[...document.querySelectorAll('link[rel="stylesheet"]')]
+    .some(link => link.sheet && matchMedia(link.media || 'all').matches)`), 'A stylesheet is active after hard refresh');
   const originalReport = await evaluate('location.pathname');
   await openSidebar();
   await sidebarAction('Try Sample Analysis');
