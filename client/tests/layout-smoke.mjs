@@ -427,11 +427,38 @@ try {
   await sidebarAction('Try Sample Analysis');
   await until(`location.pathname.startsWith('/reports/') && location.pathname !== ${JSON.stringify(originalReport)}
     && !document.querySelector('.app-sidebar').open && !!document.querySelector('.finding-card.deadlock')`);
+  const sampleAnalysisId = await evaluate(`location.pathname.split('/').at(-1)`);
   await evaluate(`document.querySelector('.finding-card.deadlock .source-preview').click()`);
   await until(`document.querySelector('.source-origin')?.textContent.includes('Bundled Sample Source')`);
   await openSidebar();
   await sidebarAction('New Analysis');
   await until(`location.pathname === '/' && !!document.querySelector('.upload-panel') && !document.querySelector('.app-sidebar').open`);
+
+  await cdp('Fetch.enable', { patterns: [{ urlPattern: base + '/api/analyses' }] });
+  const sampleRequest = new Promise(resolve => {
+    function onPaused(event) {
+      const message = JSON.parse(event.data);
+      if (message.method !== 'Fetch.requestPaused') return;
+      ws.removeEventListener('message', onPaused);
+      resolve(message.params.requestId);
+    }
+    ws.addEventListener('message', onPaused);
+  });
+  await openSidebar();
+  await sidebarAction('Try Sample Analysis');
+  await until(`document.querySelector('.sidebar-nav button:disabled')?.textContent.includes('Analyzing Sample')`);
+  await sidebarAction('New Analysis');
+  await until(`location.pathname === '/' && !document.querySelector('.app-sidebar').open`);
+  await cdp('Fetch.fulfillRequest', {
+    requestId: await sampleRequest,
+    responseCode: 200,
+    responseHeaders: [{ name: 'Content-Type', value: 'application/json' }],
+    body: Buffer.from(JSON.stringify({ analysisId: sampleAnalysisId })).toString('base64'),
+  });
+  await cdp('Fetch.disable');
+  await until(`document.querySelector('.sidebar-nav button')?.textContent.trim() === 'Try Sample Analysis'`);
+  assert.equal(await evaluate('location.pathname'), '/', 'New Analysis on the upload page supersedes a pending sample redirect');
+
   console.log('Passed sidebar navigation, keyboard focus, narrow layout, theme switching and persistence checks.');
   console.log('Passed dialog focus and keyboard indicator, thread chevron, prompt preview, pagination and tip alignment checks.');
   console.table(results);

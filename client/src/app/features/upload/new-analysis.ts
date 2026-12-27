@@ -1,5 +1,5 @@
 import { Injectable, inject, signal } from '@angular/core';
-import { NavigationStart, Router } from '@angular/router';
+import { NavigationSkipped, NavigationSkippedCode, NavigationStart, Router } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 
 import { AnalysisApi } from '../../api/analysis-api';
@@ -22,14 +22,17 @@ export class NewAnalysis {
 
   private async openReport(files: File[], kind: 'upload' | 'sample') {
     if (this.submitting()) return false;
-    let navigationStarted = false;
+    let navigationRequested = false;
     const navigation = this.router.events.subscribe(event => {
-      if (event instanceof NavigationStart) navigationStarted = true;
+      if (event instanceof NavigationStart ||
+          (event instanceof NavigationSkipped && event.code === NavigationSkippedCode.IgnoredSameUrlNavigation)) {
+        navigationRequested = true;
+      }
     });
     this.submitting.set(kind);
     try {
       const receipt = await firstValueFrom(this.api.upload(files, null));
-      if (navigationStarted) return false;
+      if (navigationRequested) return false;
       return await this.router.navigate(['/reports', receipt.analysisId], {
         queryParams: kind === 'sample' ? { sample: 'true' } : undefined,
       });
