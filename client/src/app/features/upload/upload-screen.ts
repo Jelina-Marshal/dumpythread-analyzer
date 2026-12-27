@@ -1,12 +1,11 @@
 import { DecimalPipe } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
 import { Component, computed, inject, input, OnInit, output, signal } from '@angular/core';
-import { Router } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 
 import { AnalysisApi, apiError } from '../../api/analysis-api';
 import { PageTour } from '../../page-tour';
-import { sampleDumps } from './sample-dumps';
+import { NewAnalysis } from './new-analysis';
 import { UploadThreadBackground } from './upload-thread-background';
 import { DUMP_EXTENSIONS, MAX_FILE_BYTES, MAX_FILE_MIB, MAX_FILES } from './upload.constants';
 
@@ -23,14 +22,15 @@ export class UploadScreen implements OnInit {
     { target: 'sample', title: 'Try Sample Analysis', description: 'Open a report from bundled example dumps to explore the analyzer without uploading files.' },
   ];
   private readonly api = inject(AnalysisApi);
-  private readonly router = inject(Router);
+  private readonly newAnalysis = inject(NewAnalysis);
   readonly analysisId = input<string | null>(null);
   readonly uploaded = output<string>();
   readonly cancelled = output<void>();
   readonly files = signal<File[]>([]);
   readonly error = signal('');
-  readonly busy = signal(false);
-  readonly sampling = signal(false);
+  private readonly submitting = signal(false);
+  readonly busy = computed(() => this.submitting() || (!this.analysisId() && this.newAnalysis.pending() !== null));
+  readonly sampling = computed(() => !this.analysisId() && this.newAnalysis.pending() === 'sample');
   readonly checkingReport = signal(false);
   readonly reportUnavailable = signal(false);
   private readonly usedSlots = signal<number | null>(null);
@@ -81,30 +81,28 @@ export class UploadScreen implements OnInit {
 
   async trySampleAnalysis() {
     if (this.busy()) return;
-    this.sampling.set(true);
+    this.error.set('');
     try {
-      await this.submit(sampleDumps(), null);
-    } finally {
-      this.sampling.set(false);
+      await this.newAnalysis.trySample();
+    } catch (error) {
+      this.error.set(apiError(error, 'The sample could not be analyzed.'));
     }
   }
 
   private async submit(files: File[], targetReport: string | null) {
-    this.busy.set(true);
+    this.submitting.set(true);
     this.error.set('');
     try {
-      const receipt = await firstValueFrom(this.api.upload(files, targetReport));
       if (this.analysisId()) {
+        const receipt = await firstValueFrom(this.api.upload(files, targetReport));
         this.uploaded.emit(receipt.analysisId);
       } else {
-        await this.router.navigate(['/reports', receipt.analysisId], {
-          queryParams: this.sampling() ? { sample: 'true' } : undefined,
-        });
+        await this.newAnalysis.upload(files);
       }
     } catch (error) {
       this.handleUploadError(error, 'The dump could not be analyzed.', targetReport);
     } finally {
-      this.busy.set(false);
+      this.submitting.set(false);
     }
   }
 

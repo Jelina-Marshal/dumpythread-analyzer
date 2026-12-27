@@ -28,6 +28,16 @@
         </dependency>
     </dependencies>
     <build>
+        <finalName>dumpythread-analyzer</finalName>
+        <resources>
+            <resource>
+                <directory>src/main/resources</directory>
+            </resource>
+            <resource>
+                <directory>${project.basedir}/../client/dist/dumpythread-analyzer/browser</directory>
+                <targetPath>static</targetPath>
+            </resource>
+        </resources>
         <plugins>
             <plugin>
                 <groupId>org.springframework.boot</groupId>

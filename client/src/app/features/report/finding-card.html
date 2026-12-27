@@ -41,6 +41,7 @@
       }
     </ul>
   }
+  <app-dump-evidence [excerpts]="finding().dumpEvidence" />
   @if (visibleSource(); as preview) {
     <div class="finding-source">
       @if (preview.report; as source) {

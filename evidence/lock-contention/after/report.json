@@ -1,0 +1,36 @@
+{
+  "analysisId": "13a1c134-d558-495e-8732-00c616c6193f",
+  "status": "COMPLETE",
+  "expiresAt": "2026-12-25T18:19:17.415374Z",
+  "dumps": [
+    {
+      "part": 1,
+      "format": "HOTSPOT_THREAD_PRINT",
+      "sizeBytes": 7835,
+      "captureTime": "2026-12-25 23:19:03",
+      "threadCount": 20,
+      "threadsMissingState": 7,
+      "threadsWithLockRecords": 4,
+      "findingCount": 0
+    },
+    {
+      "part": 2,
+      "format": "HOTSPOT_THREAD_PRINT",
+      "sizeBytes": 7835,
+      "captureTime": "2026-12-25 23:19:03",
+      "threadCount": 20,
+      "threadsMissingState": 7,
+      "threadsWithLockRecords": 4,
+      "findingCount": 0
+    }
+  ],
+  "threadCount": 40,
+  "findings": [],
+  "limitations": [
+    "Thread and lock details depend on what the capture includes.",
+    "A BLOCKED state describes the capture instant. It does not establish duration or root cause.",
+    "Deadlock findings require an explicit JVM summary or a cycle in captured monitor waits and ownership."
+  ],
+  "duplicatesSkipped": 0,
+  "recurringWaits": []
+}

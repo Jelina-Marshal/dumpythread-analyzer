@@ -16,9 +16,13 @@
 
 - [x] Create the `server/` and `client/` directory skeleton. Pushed commit `5a3726c` to `origin/dev`.
 - [x] Configure Spring Boot 4.0.6 with Java 25 and Maven, and Angular 21.2 with npm. Both builds passed.
+- [x] Package the Angular UI and API in one Spring Boot JAR for local use. Start it with `sh run-local.sh`.
 - [x] Implement the four read APIs for a report, its threads, a thread detail, and finding-specific guidance.
 - [x] Build the Angular upload and report screens, including thread filters, editable finding prompts, and a combined prompt for selected findings. Users can select all matching findings across report pages and include recurring monitor waits in combined prompts. Prompt generation uses the existing analysis APIs and requires no repository connection.
 - [x] Add a sample analysis to the upload screen using two synthetic captures that demonstrate a monitor deadlock and a recurring wait.
+- [x] Add a sidebar for new and sample analyses, a JVM thread dump guide, and appearance settings. The theme defaults to the system setting and the browser remembers the user's selection.
+- [x] Record a reproducible [lock-contention demo](evidence/lock-contention/README.md) with before and after JVM captures, the generated Codex prompt, and regression results.
+- [x] Document reserved rights in [COPYRIGHT.md](COPYRIGHT.md). Third-party materials retain their own licenses.
 - [x] Add read-only source suggestions for the bundled sample and up to four public GitHub connections per analysis, each with a deployed commit and Java source root. Private repository connections and GitHub write actions are pending.
 - [x] Add a multicolored thread background to the upload screen that responds to mouse hover and stays static on touch devices and with reduced motion enabled.
 - [x] Add synchronous multipart upload validation and JVM dump format detection. The POST parses and summarizes synchronously. Background processing and optional source uploads are pending.
@@ -36,6 +40,7 @@
 - `POST /api/analyses/{analysisId}/extend-expiry` with an empty JSON object adds 30 minutes to the current expiry of an available report and returns the updated `expiresAt`.
 - The analyzer reports captured BLOCKED states, links unambiguous monitor acquisition waits to captured owners within each dump, and reports explicit JVM deadlocks or monitor cycles supported by the captured ownership data. Suggestions provide guidance based on the finding. Verified source-line fixes are pending source matching.
 - The report prioritizes deadlocks and highlights recurring monitor waits across distinct captures with matching thread identity, monitor address, and top stack frame. Each recurring wait shows the waiting frame and captured lock owner per matching dump when available. Compare dumps from the same JVM when interpreting these matches.
+- Findings and recurring waits include bounded dump excerpts with capture numbers and original text line numbers or JSON field paths. The report and generated prompts expose these excerpts without retaining full dump files.
 - `GET /api/analyses/{analysisId}/export` downloads JSON with the report summary and the parsed captures, including full thread stacks and recorded locks and waits.
 - `GET /api/analyses/{analysisId}/export/threads` downloads a CSV with one row per captured thread, including its state, top stack frame, and any linked blocked monitor and owner.
 - `GET /api/analyses/{analysisId}/export/csv` downloads a ZIP with separate CSV files for captures, threads, findings, recurring waits, stack frames, locks, and monitor ownership evidence.

@@ -9,6 +9,7 @@ import java.util.regex.Pattern;
 import com.dumpythread.analyzer.ingest.ThreadDumpFormatDetector.DetectedDump;
 import com.dumpythread.analyzer.ingest.ThreadDumpFormatDetector.Format;
 import com.dumpythread.analyzer.model.DumpAnalysis;
+import com.dumpythread.analyzer.model.DumpAnalysis.EvidenceLine;
 import com.dumpythread.analyzer.model.DumpAnalysis.Lock;
 import com.dumpythread.analyzer.model.DumpAnalysis.ThreadDetails;
 import org.springframework.http.HttpStatus;
@@ -18,6 +19,8 @@ import tools.jackson.databind.JsonNode;
 
 @Component
 public class ThreadDumpParser {
+    private static final int MAX_EVIDENCE_TEXT_LENGTH = 512;
+    private static final int MAX_DEADLOCK_EXCERPT_LINES = 8;
     private static final int MAX_THREADS_PER_DUMP = 2500;
     private static final int MAX_ENTRIES_PER_DUMP = 25000;
     private static final Pattern HOTSPOT_THREAD = Pattern.compile("^\"(.*)\"[ \\t]+(?:#(\\d+)\\b|.*?\\btid=(0x[0-9a-fA-F]+)).*");
@@ -34,38 +37,58 @@ public class ThreadDumpParser {
             parseText(dump, builder);
         }
         return new DumpAnalysis(part, dump.format(), sizeBytes, List.copyOf(builder.threads),
-                builder.deadlockSummary, dump.captureTime());
+                builder.deadlockSummary, dump.captureTime(), List.copyOf(builder.deadlockExcerpt));
     }
 
     private void parseText(DetectedDump dump, DumpBuilder builder) {
         boolean hotspot = dump.format() == Format.HOTSPOT_THREAD_PRINT;
         ThreadBuilder current = null;
+        int lineNumber = 0;
         for (Iterator<String> lines = dump.text().lines().iterator(); lines.hasNext();) {
             String line = lines.next();
+            lineNumber++;
             if (hotspot && line.startsWith("Found ") && line.endsWith("Java-level deadlock:")) {
                 builder.addThread(current);
-                readDeadlockSummary(lines, builder);
+                builder.deadlockExcerpt.add(textEvidence(lineNumber, line));
+                readDeadlockSummary(lines, builder, lineNumber);
                 return;
             }
             ThreadBuilder header = readHeader(line, hotspot);
             if (header != null) {
                 builder.addThread(current);
                 current = header;
+                current.excerpt.add(textEvidence(lineNumber, line));
             } else if (current != null && !line.isBlank()) {
-                readThreadLine(line.strip(), current, builder);
+                readThreadLine(line, lineNumber, current, builder);
             }
         }
         builder.addThread(current);
     }
 
-    private void readDeadlockSummary(Iterator<String> lines, DumpBuilder builder) {
+    private void readDeadlockSummary(Iterator<String> lines, DumpBuilder builder, int lineNumber) {
         while (lines.hasNext()) {
-            String line = lines.next().strip();
-            if (DEADLOCK_SUMMARY.matcher(line).matches()) {
-                builder.deadlockSummary = line;
+            String line = lines.next();
+            lineNumber++;
+            if (DEADLOCK_SUMMARY.matcher(line.strip()).matches()) {
+                builder.deadlockSummary = line.strip();
+                builder.deadlockExcerpt.add(textEvidence(lineNumber, line));
                 return;
             }
+            if (!line.isBlank() && builder.deadlockExcerpt.size() < MAX_DEADLOCK_EXCERPT_LINES) {
+                builder.deadlockExcerpt.add(textEvidence(lineNumber, line));
+            }
         }
+    }
+
+    private static EvidenceLine textEvidence(int line, String text) {
+        return evidence("Line " + line, text);
+    }
+
+    private static EvidenceLine evidence(String location, String text) {
+        if (text.length() <= MAX_EVIDENCE_TEXT_LENGTH) return new EvidenceLine(location, text);
+        int end = MAX_EVIDENCE_TEXT_LENGTH;
+        if (Character.isHighSurrogate(text.charAt(end - 1))) end--;
+        return new EvidenceLine(location, text.substring(0, end) + "…");
     }
 
     private ThreadBuilder readHeader(String line, boolean hotspot) {
@@ -86,25 +109,28 @@ public class ThreadDumpParser {
         return thread;
     }
 
-    private void readThreadLine(String line, ThreadBuilder thread, DumpBuilder builder) {
+    private void readThreadLine(String raw, int lineNumber, ThreadBuilder thread, DumpBuilder builder) {
+        String line = raw.strip();
         if (line.startsWith("java.lang.Thread.State:")) {
             thread.state = stateFrom(line);
+            thread.stateEvidence = textEvidence(lineNumber, raw);
         } else if (line.startsWith("at ") && line.length() > 3) {
+            if (thread.stack.isEmpty()) thread.frameEvidence = textEvidence(lineNumber, raw);
             builder.addFrame(thread, line.substring(3));
         } else {
-            readTextLock(line, thread, builder);
+            readTextLock(line, raw, lineNumber, thread, builder);
         }
     }
 
-    private void readTextLock(String line, ThreadBuilder thread, DumpBuilder builder) {
+    private void readTextLock(String line, String raw, int lineNumber, ThreadBuilder thread, DumpBuilder builder) {
         if (line.equals("Locked ownable synchronizers:")) {
             thread.ownableLocks = true;
         }
         Matcher lock = TEXT_LOCK.matcher(line);
         if (lock.matches()) {
-            builder.addLock(thread, lock.group(1), lock.group(2));
+            builder.addLock(thread, lock.group(1), lock.group(2), textEvidence(lineNumber, raw));
         } else if (thread.ownableLocks && line.startsWith("- <") && line.indexOf('>') > 3) {
-            builder.addLock(thread, "owned synchronizer", line.substring(3, line.indexOf('>')));
+            builder.addLock(thread, "owned synchronizer", line.substring(3, line.indexOf('>')), null);
         }
     }
 
@@ -114,41 +140,54 @@ public class ThreadDumpParser {
     }
 
     private void parseJson(JsonNode containers, DumpBuilder builder) {
+        int containerIndex = 0;
         for (JsonNode container : containers) {
+            String path = "/threadDump/threadContainers/" + containerIndex++ + "/threads/";
+            int threadIndex = 0;
             for (JsonNode record : container.path("threads")) {
-                builder.addThread(readJsonThread(record, builder));
+                builder.addThread(readJsonThread(record, path + threadIndex++, builder));
             }
         }
     }
 
-    private ThreadBuilder readJsonThread(JsonNode record, DumpBuilder builder) {
+    private ThreadBuilder readJsonThread(JsonNode record, String path, DumpBuilder builder) {
         ThreadBuilder thread = new ThreadBuilder(record.path("tid").asString(), record.path("name").asString());
+        thread.excerpt.add(evidence(path + "/tid", thread.runtimeThreadId));
+        thread.excerpt.add(evidence(path + "/name", thread.name));
         thread.state = optionalString(record.path("state"));
+        if (thread.state != null) thread.stateEvidence = evidence(path + "/state", thread.state);
         JsonNode virtual = record.path("virtual");
         thread.virtual = virtual.isBoolean() ? virtual.asBoolean() : null;
         for (JsonNode frame : record.path("stack")) {
+            if (thread.stack.isEmpty()) thread.frameEvidence = evidence(path + "/stack/0", frame.asString());
             builder.addFrame(thread, frame.asString());
         }
-        readJsonLocks(record, thread, builder);
+        readJsonLocks(record, path, thread, builder);
         return thread;
     }
 
-    private void readJsonLocks(JsonNode record, ThreadBuilder thread, DumpBuilder builder) {
+    private void readJsonLocks(JsonNode record, String path, ThreadBuilder thread, DumpBuilder builder) {
+        int ownerIndex = 0;
         for (JsonNode owner : record.path("monitorsOwned")) {
+            String lockPath = path + "/monitorsOwned/" + ownerIndex++ + "/locks/";
+            int lockIndex = 0;
             for (JsonNode lock : owner.path("locks")) {
-                addJsonLock(lock, "locked", thread, builder);
+                addJsonLock(lock, "locked", lockPath + lockIndex++, thread, builder);
             }
         }
-        addJsonLock(record.path("parkBlocker").path("object"), "parking to wait for", thread, builder);
-        addJsonLock(record.path("blockedOn"), "waiting to lock", thread, builder);
+        addJsonLock(record.at("/parkBlocker/object"), "parking to wait for", path + "/parkBlocker/object", thread, builder);
+        addJsonLock(record.path("blockedOn"), "waiting to lock", path + "/blockedOn", thread, builder);
         JsonNode waitingOn = record.path("waitingOn");
-        addJsonLock(waitingOn.isString() ? waitingOn : record.path("monitorWait").path("object"),
-                "waiting on", thread, builder);
+        if (waitingOn.isString()) {
+            addJsonLock(waitingOn, "waiting on", path + "/waitingOn", thread, builder);
+        } else {
+            addJsonLock(record.at("/monitorWait/object"), "waiting on", path + "/monitorWait/object", thread, builder);
+        }
     }
 
-    private void addJsonLock(JsonNode lock, String kind, ThreadBuilder thread, DumpBuilder builder) {
+    private void addJsonLock(JsonNode lock, String kind, String path, ThreadBuilder thread, DumpBuilder builder) {
         if (lock.isString()) {
-            builder.addLock(thread, kind, lock.asString());
+            builder.addLock(thread, kind, lock.asString(), evidence(path, lock.asString()));
         }
     }
 
@@ -161,6 +200,7 @@ public class ThreadDumpParser {
         private final List<ThreadDetails> threads = new ArrayList<>();
         private int entries;
         private String deadlockSummary;
+        private final List<EvidenceLine> deadlockExcerpt = new ArrayList<>();
 
         private DumpBuilder(int part) {
             this.part = part;
@@ -174,8 +214,10 @@ public class ThreadDumpParser {
                 throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_CONTENT, "The dump exceeds the thread limit.");
             }
             String id = part + "-" + (threads.size() + 1);
+            if (thread.stateEvidence != null) thread.excerpt.add(thread.stateEvidence);
+            if (thread.frameEvidence != null) thread.excerpt.add(thread.frameEvidence);
             threads.add(new ThreadDetails(id, part, thread.runtimeThreadId, thread.name, thread.state,
-                    thread.virtual, List.copyOf(thread.stack), List.copyOf(thread.locks)));
+                    thread.virtual, List.copyOf(thread.stack), List.copyOf(thread.locks), List.copyOf(thread.excerpt)));
         }
 
         private void addFrame(ThreadBuilder thread, String frame) {
@@ -183,9 +225,9 @@ public class ThreadDumpParser {
             thread.stack.add(frame);
         }
 
-        private void addLock(ThreadBuilder thread, String kind, String object) {
+        private void addLock(ThreadBuilder thread, String kind, String object, EvidenceLine evidence) {
             countEntry();
-            thread.locks.add(new Lock(kind, object));
+            thread.locks.add(new Lock(kind, object, evidence));
         }
 
         private void countEntry() {
@@ -201,6 +243,9 @@ public class ThreadDumpParser {
         private final String name;
         private final List<String> stack = new ArrayList<>();
         private final List<Lock> locks = new ArrayList<>();
+        private final List<EvidenceLine> excerpt = new ArrayList<>();
+        private EvidenceLine stateEvidence;
+        private EvidenceLine frameEvidence;
         private String state;
         private Boolean virtual;
         private boolean ownableLocks;

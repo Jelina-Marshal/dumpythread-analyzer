@@ -6,8 +6,9 @@ import { catchError, firstValueFrom, map, of, Subject, switchMap, timer } from '
 
 import { AnalysisApi, apiError, Finding, Report, ReportExportFormat, reportExportError, RepositoryConnection, SourceConnection, ThreadDetail, ThreadPage } from '../../api/analysis-api';
 import { FindingCard } from './finding-card';
+import { DumpEvidence } from './dump-evidence';
 import { PageTour } from '../../page-tour';
-import { combinedFindingPrompt, editedFindingSection, FindingPromptDraft, FindingPrompts, findingTitle } from './finding-prompts';
+import { combinedFindingPrompt, dumpEvidencePrompt, editedFindingSection, FindingPromptDraft, FindingPrompts, findingTitle } from './finding-prompts';
 import { UploadScreen } from '../upload/upload-screen';
 import { UploadThreadBackground } from '../upload/upload-thread-background';
 
@@ -58,7 +59,7 @@ const REPORT_TOUR_STEPS = [
 ];
 
 @Component({
-  imports: [RouterLink, DatePipe, DecimalPipe, NgTemplateOutlet, FindingCard, UploadScreen, UploadThreadBackground, PageTour],
+  imports: [RouterLink, DatePipe, DecimalPipe, NgTemplateOutlet, FindingCard, DumpEvidence, UploadScreen, UploadThreadBackground, PageTour],
   templateUrl: './report-screen.html',
 })
 export class ReportScreen implements OnInit {
@@ -80,6 +81,7 @@ export class ReportScreen implements OnInit {
   readonly allDeadlocks = computed(() => this.report()?.findings.filter(isDeadlock) ?? []);
   readonly allRecurringWaits = computed(() => (this.report()?.recurringWaits ?? []).map((wait, index) => ({
     ...wait,
+    dumpEvidence: wait.captureOwners?.flatMap(owner => owner.dumpEvidence ?? []),
     selectionId: `recurring-wait:${JSON.stringify([wait.threadName, wait.monitor, wait.topFrame, wait.parts, index])}`,
   })));
   readonly deadlocks = computed(() => this.filterFindingList(this.allDeadlocks(), this.topFindingTerms()));
@@ -288,6 +290,7 @@ export class ReportScreen implements OnInit {
           `Monitor: ${wait.monitor}`,
           `Observed waiting to acquire in dumps: ${wait.parts.join(', ')}`,
           `Top frame: ${wait.topFrame}`,
+          ...dumpEvidencePrompt(wait.dumpEvidence),
           'Compare captures from the same JVM. These snapshots do not establish how long the thread was blocked between captures.',
         ].join('\n'));
       }

@@ -20,6 +20,13 @@ export interface Finding {
   threadName?: string | null;
   evidence: string;
   monitorWaits?: MonitorWait[];
+  dumpEvidence?: EvidenceExcerpt[];
+}
+
+export interface EvidenceExcerpt {
+  part: number;
+  role: string;
+  lines: { location: string; text: string }[];
 }
 
 interface MonitorWait {
@@ -51,7 +58,12 @@ interface RecurringWait {
   monitor: string;
   topFrame: string;
   parts: number[];
-  captureOwners?: { part: number; ownerThreadId: string | null; ownerName: string | null }[];
+  captureOwners?: {
+    part: number;
+    ownerThreadId: string | null;
+    ownerName: string | null;
+    dumpEvidence?: EvidenceExcerpt[];
+  }[];
 }
 
 interface ThreadSummary {

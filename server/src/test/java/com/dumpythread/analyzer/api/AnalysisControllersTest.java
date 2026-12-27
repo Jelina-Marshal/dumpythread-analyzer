@@ -368,7 +368,12 @@ class AnalysisControllersTest {
                 .andExpect(jsonPath("$.findings.length()").value(3))
                 .andExpect(jsonPath("$.findings[0].kind").value("MONITOR_DEADLOCK"))
                 .andExpect(jsonPath("$.findings[0].monitorWaits.length()").value(2))
+                .andExpect(jsonPath("$.findings[0].dumpEvidence.length()").value(4))
                 .andExpect(jsonPath("$.findings[1].monitorWaits[0].ownerThreadId").value("1-2"))
+                .andExpect(jsonPath("$.findings[1].dumpEvidence[0].lines[3].location").value("Line 6"))
+                .andExpect(jsonPath("$.findings[1].dumpEvidence[0].lines[3].text").value(containsString("waiting to lock <0x2>")))
+                .andExpect(jsonPath("$.findings[1].dumpEvidence[1].lines[3].location").value("Line 13"))
+                .andExpect(jsonPath("$.findings[1].dumpEvidence[1].lines[3].text").value(containsString("locked <0x2>")))
                 .andExpect(jsonPath("$.findings[1].monitorWaits[0].ownerTopFrame")
                         .value("example.Worker.second(Worker.java:24)"));
 
@@ -407,6 +412,7 @@ class AnalysisControllersTest {
                 .andExpect(jsonPath("$.dumps.length()").value(3))
                 .andExpect(jsonPath("$.findings[0].kind").value("JVM_REPORTED_DEADLOCK"))
                 .andExpect(jsonPath("$.findings[0].part").value(4))
+                .andExpect(jsonPath("$.findings[0].dumpEvidence[0].lines[1].text").value("Found 1 deadlock."))
                 .andExpect(jsonPath("$.recurringWaits.length()").value(1))
                 .andExpect(jsonPath("$.recurringWaits[0].threadName").value("worker"))
                 .andExpect(jsonPath("$.recurringWaits[0].monitor").value("0x42"))
@@ -415,7 +421,9 @@ class AnalysisControllersTest {
                 .andExpect(jsonPath("$.recurringWaits[0].parts[1]").value(4))
                 .andExpect(jsonPath("$.recurringWaits[0].captureOwners[0].part").value(1))
                 .andExpect(jsonPath("$.recurringWaits[0].captureOwners[0].ownerThreadId").doesNotExist())
+                .andExpect(jsonPath("$.recurringWaits[0].captureOwners[0].dumpEvidence.length()").value(1))
                 .andExpect(jsonPath("$.recurringWaits[0].captureOwners[1].part").value(4))
+                .andExpect(jsonPath("$.recurringWaits[0].captureOwners[1].dumpEvidence[1].part").value(4))
                 .andExpect(jsonPath("$.recurringWaits[0].captureOwners[1].ownerName").value("monitor-owner"));
     }
 
@@ -489,7 +497,12 @@ class AnalysisControllersTest {
 
         mvc.perform(get(location))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.findings[0].monitorWaits[0].ownerThreadId").value("1-3"));
+                .andExpect(jsonPath("$.findings[0].monitorWaits[0].ownerThreadId").value("1-3"))
+                .andExpect(jsonPath("$.findings[0].dumpEvidence[0].lines[3].location")
+                        .value("/threadDump/threadContainers/0/threads/0/blockedOn"))
+                .andExpect(jsonPath("$.findings[0].dumpEvidence[1].lines[3].location")
+                        .value("/threadDump/threadContainers/0/threads/2/monitorsOwned/0/locks/0"))
+                .andExpect(jsonPath("$.findings[0].dumpEvidence[1].lines[3].text").value("java.lang.Object@aa"));
     }
 
     @Test

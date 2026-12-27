@@ -95,7 +95,7 @@ try {
         await cdp('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Tab' });
         await cdp('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Tab' });
         assert(await evaluate(`document.activeElement.matches('input[type=checkbox]') && getComputedStyle(document.activeElement).outlineStyle !== 'none'`), 'Keyboard focus ring');
-        await evaluate(`document.querySelector('dialog').close()`);
+        await evaluate(`document.querySelector('.state-filter').close()`);
       }
       const icon = await evaluate(`(() => {
         const icon = document.querySelector('.capture-info-icon');
@@ -207,6 +207,15 @@ try {
   await until(`location.pathname.startsWith('/reports/')
     && document.querySelector('.finding-card.deadlock h3')?.textContent.trim() === 'Monitor Deadlock'
     && document.querySelector('.top-findings + .recurring-waits .finding-card')?.textContent.includes('2 of 2 analyzed captures')`);
+  await evaluate("document.querySelector('.recurring-waits .dump-evidence summary').click()");
+  await until(`(() => {
+    const evidence = document.querySelector('.recurring-waits .dump-evidence');
+    return evidence.open && evidence.textContent.includes('Dump 1 · Waiting thread')
+      && evidence.textContent.includes('Dump 2 · Monitor owner')
+      && [...evidence.querySelectorAll('.dump-evidence-line .muted')].every(label => label.textContent.startsWith('Line '))
+      && evidence.textContent.includes('- locked <0x42>');
+  })()`);
+  await evaluate("document.querySelector('.recurring-waits .dump-evidence summary').click()");
   await cdp('Emulation.setDeviceMetricsOverride', { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
   assert(await evaluate(`[...document.querySelectorAll('.findings-header')].every(header => {
     const title = header.querySelector('h2').getBoundingClientRect();
@@ -228,6 +237,7 @@ try {
   await until(`(() => {
     const prompt = document.querySelector('.finding-card.deadlock textarea')?.value ?? '';
     return prompt.includes('example/SampleWorker.java:23') && prompt.includes('> 23 |')
+      && prompt.includes('Selected dump excerpts (locations refer to the uploaded dump)')
       && prompt.includes('synchronized (secondLock)') && prompt.includes('consistent acquisition order')
       && !document.querySelector('.finding-card.deadlock .finding-source');
   })()`);
@@ -324,7 +334,8 @@ try {
   await until("document.querySelector('.recurring-waits .finding-checkbox')?.checked && !document.querySelector('.finding-card.deadlock .finding-checkbox').checked");
   await evaluate("document.querySelector('.combine-toolbar button[aria-haspopup=dialog]').click()");
   await until(`document.querySelector('.combined-prompt-dialog textarea')?.value.includes('Recurring Monitor Wait')
-    && document.querySelector('.combined-prompt-dialog textarea')?.value.includes('Observed waiting to acquire in dumps: 1, 2')`);
+    && document.querySelector('.combined-prompt-dialog textarea')?.value.includes('Observed waiting to acquire in dumps: 1, 2')
+    && document.querySelector('.combined-prompt-dialog textarea')?.value.includes('Dump 2 · Monitor owner')`);
   await evaluate("document.querySelector('.combined-prompt-dialog .dialog-header button').click()");
   await evaluate("document.querySelector('.recurring-waits .select-all-matches').click()");
   await until("document.querySelector('.recurring-waits .finding-checkbox')?.checked === false");
@@ -375,6 +386,80 @@ try {
   assert(await evaluate(`document.querySelector('.finding-card.deadlock textarea').value.includes('User note for investigation.')
     && document.querySelector('.finding-card.deadlock .prompt-footer').textContent.includes('Refresh Prompt')`),
     'Changing the repository preserves prompt edits until the user refreshes');
+  const sidebarAction = label => evaluate(`
+    [...document.querySelectorAll('.sidebar-nav a, .sidebar-nav button')]
+      .find(action => action.textContent.trim() === ${JSON.stringify(label)}).click()`);
+  const openSidebar = () => evaluate(`document.querySelector('.brand-mark').click()`);
+  const selectTheme = theme => evaluate(`document.querySelector('.theme-options input[value=${theme}]').click()`);
+  await cdp('Emulation.setDeviceMetricsOverride', { width: 280, height: 640, deviceScaleFactor: 1, mobile: false });
+  await openSidebar();
+  await sidebarAction('Thread Dump Guide');
+  await until(`document.activeElement.id === 'sidebar-title' && document.activeElement.textContent === 'Thread Dump Guide'`);
+  assert(await evaluate(`(() => {
+    const sidebar = document.querySelector('.app-sidebar');
+    return sidebar.scrollWidth === sidebar.clientWidth && sidebar.textContent.includes('Thread.dump_to_file -format=json');
+  })()`), 'Guide fits the narrow drawer and includes the JSON capture command');
+  await evaluate(`document.querySelector('.sidebar-back').click()`);
+  await sidebarAction('Settings');
+  const prefer = value => cdp('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value }] });
+  const panelColor = () => evaluate(`getComputedStyle(document.querySelector('.report-layout .panel')).backgroundColor`);
+  await prefer('light');
+  const lightPanel = await panelColor();
+  await prefer('dark');
+  const darkPanel = await panelColor();
+  assert.notEqual(darkPanel, lightPanel, 'System default follows device appearance');
+  await selectTheme('dark');
+  await prefer('light');
+  assert.equal(await panelColor(), darkPanel, 'Dark overrides the device preference');
+  await selectTheme('light');
+  assert.equal(await panelColor(), lightPanel, 'Light restores the light palette');
+  await selectTheme('dark');
+  await cdp('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
+  await cdp('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
+  await until(`!document.querySelector('.app-sidebar').open && document.activeElement.matches('.brand-mark')`);
+  assert(await evaluate(`document.querySelector('.finding-card.deadlock textarea').value.includes('User note for investigation.')`),
+    'Using the sidebar preserves the active report and its draft');
+  await cdp('Page.reload');
+  await until(`!!document.querySelector('.report-layout .panel') && document.documentElement.dataset.theme === 'dark'`);
+  assert.equal(await panelColor(), darkPanel, 'The selected theme survives reload');
+  const originalReport = await evaluate('location.pathname');
+  await openSidebar();
+  await sidebarAction('Try Sample Analysis');
+  await until(`location.pathname.startsWith('/reports/') && location.pathname !== ${JSON.stringify(originalReport)}
+    && !document.querySelector('.app-sidebar').open && !!document.querySelector('.finding-card.deadlock')`);
+  const sampleAnalysisId = await evaluate(`location.pathname.split('/').at(-1)`);
+  await evaluate(`document.querySelector('.finding-card.deadlock .source-preview').click()`);
+  await until(`document.querySelector('.source-origin')?.textContent.includes('Bundled Sample Source')`);
+  await openSidebar();
+  await sidebarAction('New Analysis');
+  await until(`location.pathname === '/' && !!document.querySelector('.upload-panel') && !document.querySelector('.app-sidebar').open`);
+
+  await cdp('Fetch.enable', { patterns: [{ urlPattern: base + '/api/analyses' }] });
+  const sampleRequest = new Promise(resolve => {
+    function onPaused(event) {
+      const message = JSON.parse(event.data);
+      if (message.method !== 'Fetch.requestPaused') return;
+      ws.removeEventListener('message', onPaused);
+      resolve(message.params.requestId);
+    }
+    ws.addEventListener('message', onPaused);
+  });
+  await openSidebar();
+  await sidebarAction('Try Sample Analysis');
+  await until(`document.querySelector('.sidebar-nav button:disabled')?.textContent.includes('Analyzing Sample')`);
+  await sidebarAction('New Analysis');
+  await until(`location.pathname === '/' && !document.querySelector('.app-sidebar').open`);
+  await cdp('Fetch.fulfillRequest', {
+    requestId: await sampleRequest,
+    responseCode: 200,
+    responseHeaders: [{ name: 'Content-Type', value: 'application/json' }],
+    body: Buffer.from(JSON.stringify({ analysisId: sampleAnalysisId })).toString('base64'),
+  });
+  await cdp('Fetch.disable');
+  await until(`document.querySelector('.sidebar-nav button')?.textContent.trim() === 'Try Sample Analysis'`);
+  assert.equal(await evaluate('location.pathname'), '/', 'New Analysis on the upload page supersedes a pending sample redirect');
+
+  console.log('Passed sidebar navigation, keyboard focus, narrow layout, theme switching and persistence checks.');
   console.log('Passed dialog focus and keyboard indicator, thread chevron, prompt preview, pagination and tip alignment checks.');
   console.table(results);
   if (results.some(({ width, viewport, iconLeft, gutter, overflow }) =>
