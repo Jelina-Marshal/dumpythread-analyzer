@@ -74,3 +74,9 @@ See the [lock-contention evidence pack](evidence/lock-contention/README.md) for 
 - [`server/`](server/) contains the Spring Boot API and analyzer.
 - [`client/`](client/) contains the Angular UI.
 - [AGENTS.md](AGENTS.md) records project decisions and the API contract. [ANALYSIS_CASES.md](ANALYSIS_CASES.md) tracks diagnostic and format cases.
+
+## Copyright
+
+All rights reserved. See the [copyright notice](COPYRIGHT.md) for scope and third-party materials.
+
+For permission requests, [contact me on LinkedIn](https://www.linkedin.com/in/jenisha-t-339b1b242).

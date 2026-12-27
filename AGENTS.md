@@ -22,6 +22,7 @@
 - [x] Add a sample analysis to the upload screen using two synthetic captures that demonstrate a monitor deadlock and a recurring wait.
 - [x] Add a sidebar for new and sample analyses, a JVM thread dump guide, and appearance settings. The theme defaults to the system setting and the browser remembers the user's selection.
 - [x] Record a reproducible [lock-contention demo](evidence/lock-contention/README.md) with before and after JVM captures, the generated Codex prompt, and regression results.
+- [x] Document reserved rights in [COPYRIGHT.md](COPYRIGHT.md). Third-party materials retain their own licenses.
 - [x] Add read-only source suggestions for the bundled sample and up to four public GitHub connections per analysis, each with a deployed commit and Java source root. Private repository connections and GitHub write actions are pending.
 - [x] Add a multicolored thread background to the upload screen that responds to mouse hover and stays static on touch devices and with reduced motion enabled.
 - [x] Add synchronous multipart upload validation and JVM dump format detection. The POST parses and summarizes synchronously. Background processing and optional source uploads are pending.
