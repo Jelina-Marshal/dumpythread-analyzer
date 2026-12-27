@@ -71,6 +71,8 @@ See the [lock-contention evidence pack](evidence/lock-contention/README.md) for 
 
 ## Project files
 
+![DumpyThread Analyzer architecture diagram](docs/dumpythread-architecture.png)
+
 - [`server/`](server/) contains the Spring Boot API and analyzer.
 - [`client/`](client/) contains the Angular UI.
 - [AGENTS.md](AGENTS.md) records project decisions and the API contract. [ANALYSIS_CASES.md](ANALYSIS_CASES.md) tracks diagnostic and format cases.
