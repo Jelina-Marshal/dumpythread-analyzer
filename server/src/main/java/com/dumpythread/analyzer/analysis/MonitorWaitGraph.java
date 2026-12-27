@@ -81,7 +81,7 @@ final class MonitorWaitGraph {
         return cycles;
     }
 
-    private static boolean isAcquisition(Lock lock) {
+    static boolean isAcquisition(Lock lock) {
         return "waiting to lock".equals(lock.kind()) || "waiting to re-lock in wait()".equals(lock.kind());
     }
 }

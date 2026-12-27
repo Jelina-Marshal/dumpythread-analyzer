@@ -207,6 +207,15 @@ try {
   await until(`location.pathname.startsWith('/reports/')
     && document.querySelector('.finding-card.deadlock h3')?.textContent.trim() === 'Monitor Deadlock'
     && document.querySelector('.top-findings + .recurring-waits .finding-card')?.textContent.includes('2 of 2 analyzed captures')`);
+  await evaluate("document.querySelector('.recurring-waits .dump-evidence summary').click()");
+  await until(`(() => {
+    const evidence = document.querySelector('.recurring-waits .dump-evidence');
+    return evidence.open && evidence.textContent.includes('Dump 1 · Waiting thread')
+      && evidence.textContent.includes('Dump 2 · Monitor owner')
+      && [...evidence.querySelectorAll('.dump-evidence-line .muted')].every(label => label.textContent.startsWith('Line '))
+      && evidence.textContent.includes('- locked <0x42>');
+  })()`);
+  await evaluate("document.querySelector('.recurring-waits .dump-evidence summary').click()");
   await cdp('Emulation.setDeviceMetricsOverride', { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
   assert(await evaluate(`[...document.querySelectorAll('.findings-header')].every(header => {
     const title = header.querySelector('h2').getBoundingClientRect();
@@ -228,6 +237,7 @@ try {
   await until(`(() => {
     const prompt = document.querySelector('.finding-card.deadlock textarea')?.value ?? '';
     return prompt.includes('example/SampleWorker.java:23') && prompt.includes('> 23 |')
+      && prompt.includes('Selected dump excerpts (locations refer to the uploaded dump)')
       && prompt.includes('synchronized (secondLock)') && prompt.includes('consistent acquisition order')
       && !document.querySelector('.finding-card.deadlock .finding-source');
   })()`);
@@ -324,7 +334,8 @@ try {
   await until("document.querySelector('.recurring-waits .finding-checkbox')?.checked && !document.querySelector('.finding-card.deadlock .finding-checkbox').checked");
   await evaluate("document.querySelector('.combine-toolbar button[aria-haspopup=dialog]').click()");
   await until(`document.querySelector('.combined-prompt-dialog textarea')?.value.includes('Recurring Monitor Wait')
-    && document.querySelector('.combined-prompt-dialog textarea')?.value.includes('Observed waiting to acquire in dumps: 1, 2')`);
+    && document.querySelector('.combined-prompt-dialog textarea')?.value.includes('Observed waiting to acquire in dumps: 1, 2')
+    && document.querySelector('.combined-prompt-dialog textarea')?.value.includes('Dump 2 · Monitor owner')`);
   await evaluate("document.querySelector('.combined-prompt-dialog .dialog-header button').click()");
   await evaluate("document.querySelector('.recurring-waits .select-all-matches').click()");
   await until("document.querySelector('.recurring-waits .finding-checkbox')?.checked === false");

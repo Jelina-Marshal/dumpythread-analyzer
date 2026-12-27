@@ -40,8 +40,8 @@ class FindingSourceServiceTest {
         };
         var thread = new ThreadDetails("1-1", 1, "21", "worker", "BLOCKED", false,
                 List.of("example.Shared.run(Shared.java:4)", "example.Worker.run(Worker.java:4)",
-                        "example.Helper.run(Helper.java:4)"), List.of());
-        var dump = new DumpAnalysis(1, Format.HOTSPOT_THREAD_PRINT, 0, List.of(thread), null, null);
+                        "example.Helper.run(Helper.java:4)"), List.of(), List.of());
+        var dump = new DumpAnalysis(1, Format.HOTSPOT_THREAD_PRINT, 0, List.of(thread), null, null, List.of());
         AnalysisReport report = AnalysisReport.create(UUID.randomUUID(), Instant.now().plusSeconds(60),
                 List.of(dump), 0, List.of());
 

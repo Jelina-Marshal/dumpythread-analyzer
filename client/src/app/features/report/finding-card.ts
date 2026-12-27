@@ -3,6 +3,7 @@ import { firstValueFrom } from 'rxjs';
 
 import { AnalysisApi, apiError, Finding, FindingSource, SourceConnection, Suggestion } from '../../api/analysis-api';
 import { FindingPromptDraft, FindingPrompts, findingTitle, singleFindingPrompt } from './finding-prompts';
+import { DumpEvidence } from './dump-evidence';
 
 interface SourcePreview {
   connection: SourceConnection;
@@ -12,6 +13,7 @@ interface SourcePreview {
 
 @Component({
   selector: 'app-finding-card',
+  imports: [DumpEvidence],
   templateUrl: './finding-card.html',
 })
 export class FindingCard {

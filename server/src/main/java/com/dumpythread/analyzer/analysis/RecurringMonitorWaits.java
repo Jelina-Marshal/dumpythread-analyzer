@@ -6,6 +6,7 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.TreeMap;
 
 import com.dumpythread.analyzer.analysis.AnalysisReport.CaptureOwner;
@@ -40,9 +41,10 @@ final class RecurringMonitorWaits {
             MonitorWait wait = finding.monitorWaits().getFirst();
             WaitSignature signature = new WaitSignature(thread.runtimeThreadId(), thread.name(),
                     wait.monitor(), thread.stack().getFirst());
-            CaptureOwner owner = new CaptureOwner(finding.part(), wait.ownerThreadId(), wait.ownerName());
+            CaptureOwner owner = new CaptureOwner(finding.part(), wait.ownerThreadId(), wait.ownerName(), finding.dumpEvidence());
             captures.computeIfAbsent(signature, ignored -> new TreeMap<>()).merge(finding.part(), owner,
-                    (first, second) -> first.equals(second) ? first : new CaptureOwner(finding.part(), null, null));
+                    (first, second) -> Objects.equals(first.ownerThreadId(), second.ownerThreadId()) ? first
+                            : new CaptureOwner(finding.part(), null, null, List.of()));
         }
         List<RecurringWait> matches = new ArrayList<>();
         captures.forEach((signature, owners) -> {
