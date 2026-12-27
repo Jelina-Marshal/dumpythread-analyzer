@@ -20,6 +20,7 @@
 - [x] Implement the four read APIs for a report, its threads, a thread detail, and finding-specific guidance.
 - [x] Build the Angular upload and report screens, including thread filters, editable finding prompts, and a combined prompt for selected findings. Users can select all matching findings across report pages and include recurring monitor waits in combined prompts. Prompt generation uses the existing analysis APIs and requires no repository connection.
 - [x] Add a sample analysis to the upload screen using two synthetic captures that demonstrate a monitor deadlock and a recurring wait.
+- [x] Add a sidebar for new and sample analyses, a JVM thread dump guide, and appearance settings. The theme defaults to the system setting and the browser remembers the user's selection.
 - [x] Record a reproducible [lock-contention demo](evidence/lock-contention/README.md) with before and after JVM captures, the generated Codex prompt, and regression results.
 - [x] Add read-only source suggestions for the bundled sample and up to four public GitHub connections per analysis, each with a deployed commit and Java source root. Private repository connections and GitHub write actions are pending.
 - [x] Add a multicolored thread background to the upload screen that responds to mouse hover and stays static on touch devices and with reduced motion enabled.

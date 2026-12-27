@@ -1,0 +1,70 @@
+<button #menuButton class="brand-mark" type="button" aria-label="Open menu" aria-haspopup="dialog"
+        aria-controls="app-sidebar" (click)="menuButton.focus(); sidebar.showModal()">
+  <i aria-hidden="true"></i><i aria-hidden="true"></i><i aria-hidden="true"></i>
+</button>
+
+<dialog #sidebar id="app-sidebar" class="app-sidebar" aria-labelledby="sidebar-title"
+        (click)="closeFromBackdrop($event, sidebar)" (close)="panel.set('menu')">
+  <div class="sidebar-content">
+    <div class="dialog-header">
+      <h2 #heading id="sidebar-title" tabindex="-1" autofocus>{{ titles[panel()] }}</h2>
+      <button class="button secondary sidebar-close" type="button" aria-label="Close menu"
+              (click)="sidebar.close()">×</button>
+    </div>
+
+    @if (panel() !== 'menu') {
+      <button class="text-button sidebar-back" type="button" (click)="showPanel('menu', heading)">← Back to menu</button>
+    }
+
+    @switch (panel()) {
+      @case ('menu') {
+        <nav class="sidebar-nav" aria-label="Main navigation">
+          <a class="button secondary" routerLink="/" (click)="sidebar.close()">New Analysis</a>
+          <button class="button secondary" type="button" [disabled]="newAnalysis.pending() !== null"
+                  (click)="trySample(sidebar)">
+            @if (newAnalysis.pending() === 'sample') {
+              <span class="loading-spinner" aria-hidden="true"></span> Analyzing Sample…
+            } @else {
+              Try Sample Analysis
+            }
+          </button>
+          @if (error()) { <p class="error" role="alert">{{ error() }}</p> }
+          <button class="button secondary" type="button" (click)="showPanel('guide', heading)">Thread Dump Guide</button>
+          <button class="button secondary" type="button" (click)="showPanel('settings', heading)">Settings</button>
+        </nav>
+      }
+      @case ('guide') {
+        <div class="sidebar-guide">
+          <section>
+            <h3>Capture a JVM thread dump</h3>
+            <p>Run <code>jcmd -l</code> to find the Java process ID. Replace <code>PID</code> with that number.</p>
+            <p>Use <code>Thread.print</code> to capture HotSpot thread states and lock details.</p>
+            <pre><code>jcmd PID Thread.print -l &gt; threads.txt</code></pre>
+            <p>Use <code>Thread.dump_to_file</code> on JDKs that provide it to include virtual threads.</p>
+            <pre><code>jcmd PID Thread.dump_to_file /absolute/path/threads.txt</code></pre>
+            <pre><code>jcmd PID Thread.dump_to_file -format=json /absolute/path/threads.json</code></pre>
+            <p>Some formats omit thread states or lock ownership. Use distinct filenames when taking follow-up captures.</p>
+          </section>
+          <section>
+            <h3>Compare captures</h3>
+            <p>For a hang, take several dumps a few seconds apart from the same JVM during the same incident. The report can flag recurring monitor waits across those captures.</p>
+            <p>Upload up to {{ maxFiles }} dumps at {{ maxFileMib }} MiB each. Accepted extensions are {{ extensions }}.</p>
+          </section>
+        </div>
+      }
+      @case ('settings') {
+        <fieldset class="theme-options" aria-describedby="theme-note">
+          <legend>Appearance</legend>
+          <p id="theme-note" class="muted">System default follows your device. Your choice is saved in this browser.</p>
+          @for (option of themes; track option.value) {
+            <label>
+              <input type="radio" name="theme" [value]="option.value" [checked]="theme() === option.value"
+                     (change)="setTheme(option.value)" />
+              {{ option.label }}
+            </label>
+          }
+        </fieldset>
+      }
+    }
+  </div>
+</dialog>

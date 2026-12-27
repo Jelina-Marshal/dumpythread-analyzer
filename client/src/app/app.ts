@@ -1,17 +1,18 @@
 import { Component, inject } from '@angular/core';
 import { RouterLink, RouterOutlet } from '@angular/router';
+import { AppSidebar } from './app-sidebar';
 import { PageTourLauncher } from './page-tour-launcher';
 
 @Component({
   selector: 'app-root',
-  imports: [RouterLink, RouterOutlet],
+  imports: [AppSidebar, RouterLink, RouterOutlet],
   template: `
     <header class="topbar">
       <div class="shell topbar-inner">
-        <a class="brand" routerLink="/">
-          <span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i></span>
-          DumpyThread <span>Analyzer</span>
-        </a>
+        <div class="topbar-brand">
+          <app-sidebar />
+          <a class="brand" routerLink="/">DumpyThread <span>Analyzer</span></a>
+        </div>
         @if (tour.open(); as openTour) {
           <button class="tour-icon" type="button" aria-label="Start page tour" aria-haspopup="dialog"
                   title="Page tour" (click)="openTour()"><span aria-hidden="true">?</span></button>

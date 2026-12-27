@@ -1,0 +1,39 @@
+:host { display: block; }
+
+.app-sidebar {
+  position: fixed;
+  inset: 0 auto 0 0;
+  width: min(420px, calc(100% - 18px));
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-inline-end: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--ink);
+  overscroll-behavior: contain;
+}
+
+.app-sidebar::backdrop { background: var(--dialog-backdrop); }
+.sidebar-content { min-height: 100%; padding: clamp(14px, 4vw, 24px); }
+.sidebar-close { width: 40px; padding: 0; flex: none; font-size: 1.25rem; }
+.sidebar-nav { display: grid; gap: 8px; margin-top: 20px; }
+.sidebar-nav .button { justify-content: start; min-height: 44px; text-align: start; }
+.sidebar-nav .error { margin-block: 0; }
+.sidebar-back { margin-block: 12px; padding-inline: 0; }
+.sidebar-guide { display: grid; gap: 18px; }
+.sidebar-guide p { margin-block: 6px; }
+.sidebar-guide pre {
+  margin: 8px 0;
+  padding: 8px 10px;
+  border-radius: 7px;
+  background: var(--surface-subtle);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.theme-options { display: grid; gap: 8px; min-width: 0; margin: 0; padding: 0; border: 0; }
+.theme-options legend { padding: 0; font-weight: 700; }
+.theme-options label { display: flex; align-items: center; gap: 8px; min-height: 40px; }
+.theme-options input { width: auto; min-height: 0; margin: 0; accent-color: var(--accent); }

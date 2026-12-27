@@ -95,7 +95,7 @@ try {
         await cdp('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Tab' });
         await cdp('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Tab' });
         assert(await evaluate(`document.activeElement.matches('input[type=checkbox]') && getComputedStyle(document.activeElement).outlineStyle !== 'none'`), 'Keyboard focus ring');
-        await evaluate(`document.querySelector('dialog').close()`);
+        await evaluate(`document.querySelector('.state-filter').close()`);
       }
       const icon = await evaluate(`(() => {
         const icon = document.querySelector('.capture-info-icon');
@@ -386,6 +386,53 @@ try {
   assert(await evaluate(`document.querySelector('.finding-card.deadlock textarea').value.includes('User note for investigation.')
     && document.querySelector('.finding-card.deadlock .prompt-footer').textContent.includes('Refresh Prompt')`),
     'Changing the repository preserves prompt edits until the user refreshes');
+  const sidebarAction = label => evaluate(`
+    [...document.querySelectorAll('.sidebar-nav a, .sidebar-nav button')]
+      .find(action => action.textContent.trim() === ${JSON.stringify(label)}).click()`);
+  const openSidebar = () => evaluate(`document.querySelector('.brand-mark').click()`);
+  const selectTheme = theme => evaluate(`document.querySelector('.theme-options input[value=${theme}]').click()`);
+  await cdp('Emulation.setDeviceMetricsOverride', { width: 280, height: 640, deviceScaleFactor: 1, mobile: false });
+  await openSidebar();
+  await sidebarAction('Thread Dump Guide');
+  await until(`document.activeElement.id === 'sidebar-title' && document.activeElement.textContent === 'Thread Dump Guide'`);
+  assert(await evaluate(`(() => {
+    const sidebar = document.querySelector('.app-sidebar');
+    return sidebar.scrollWidth === sidebar.clientWidth && sidebar.textContent.includes('Thread.dump_to_file -format=json');
+  })()`), 'Guide fits the narrow drawer and includes the JSON capture command');
+  await evaluate(`document.querySelector('.sidebar-back').click()`);
+  await sidebarAction('Settings');
+  const prefer = value => cdp('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value }] });
+  const panelColor = () => evaluate(`getComputedStyle(document.querySelector('.report-layout .panel')).backgroundColor`);
+  await prefer('light');
+  const lightPanel = await panelColor();
+  await prefer('dark');
+  const darkPanel = await panelColor();
+  assert.notEqual(darkPanel, lightPanel, 'System default follows device appearance');
+  await selectTheme('dark');
+  await prefer('light');
+  assert.equal(await panelColor(), darkPanel, 'Dark overrides the device preference');
+  await selectTheme('light');
+  assert.equal(await panelColor(), lightPanel, 'Light restores the light palette');
+  await selectTheme('dark');
+  await cdp('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
+  await cdp('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
+  await until(`!document.querySelector('.app-sidebar').open && document.activeElement.matches('.brand-mark')`);
+  assert(await evaluate(`document.querySelector('.finding-card.deadlock textarea').value.includes('User note for investigation.')`),
+    'Using the sidebar preserves the active report and its draft');
+  await cdp('Page.reload');
+  await until(`!!document.querySelector('.report-layout .panel') && document.documentElement.dataset.theme === 'dark'`);
+  assert.equal(await panelColor(), darkPanel, 'The selected theme survives reload');
+  const originalReport = await evaluate('location.pathname');
+  await openSidebar();
+  await sidebarAction('Try Sample Analysis');
+  await until(`location.pathname.startsWith('/reports/') && location.pathname !== ${JSON.stringify(originalReport)}
+    && !document.querySelector('.app-sidebar').open && !!document.querySelector('.finding-card.deadlock')`);
+  await evaluate(`document.querySelector('.finding-card.deadlock .source-preview').click()`);
+  await until(`document.querySelector('.source-origin')?.textContent.includes('Bundled Sample Source')`);
+  await openSidebar();
+  await sidebarAction('New Analysis');
+  await until(`location.pathname === '/' && !!document.querySelector('.upload-panel') && !document.querySelector('.app-sidebar').open`);
+  console.log('Passed sidebar navigation, keyboard focus, narrow layout, theme switching and persistence checks.');
   console.log('Passed dialog focus and keyboard indicator, thread chevron, prompt preview, pagination and tip alignment checks.');
   console.table(results);
   if (results.some(({ width, viewport, iconLeft, gutter, overflow }) =>
