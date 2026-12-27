@@ -1,5 +1,5 @@
 import { DatePipe, DecimalPipe, NgTemplateOutlet } from '@angular/common';
-import { Component, computed, inject, OnInit, signal, viewChild } from '@angular/core';
+import { afterNextRender, Component, computed, ElementRef, inject, Injector, OnInit, signal, viewChild } from '@angular/core';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { catchError, firstValueFrom, map, of, Subject, switchMap, timer } from 'rxjs';
@@ -7,6 +7,7 @@ import { catchError, firstValueFrom, map, of, Subject, switchMap, timer } from '
 import { AnalysisApi, apiError, Finding, Report, ReportExportFormat, reportExportError, RepositoryConnection, SourceConnection, ThreadDetail, ThreadPage } from '../../api/analysis-api';
 import { FindingCard } from './finding-card';
 import { DumpEvidence } from './dump-evidence';
+import { ThreadName, threadLabel } from './thread-name';
 import { PageTour } from '../../page-tour';
 import { combinedFindingPrompt, dumpEvidencePrompt, editedFindingSection, FindingPromptDraft, FindingPrompts, findingTitle } from './finding-prompts';
 import { UploadScreen } from '../upload/upload-screen';
@@ -59,7 +60,7 @@ const REPORT_TOUR_STEPS = [
 ];
 
 @Component({
-  imports: [RouterLink, DatePipe, DecimalPipe, NgTemplateOutlet, FindingCard, DumpEvidence, UploadScreen, UploadThreadBackground, PageTour],
+  imports: [RouterLink, DatePipe, DecimalPipe, NgTemplateOutlet, FindingCard, DumpEvidence, ThreadName, UploadScreen, UploadThreadBackground, PageTour],
   templateUrl: './report-screen.html',
 })
 export class ReportScreen implements OnInit {
@@ -81,6 +82,7 @@ export class ReportScreen implements OnInit {
   readonly allDeadlocks = computed(() => this.report()?.findings.filter(isDeadlock) ?? []);
   readonly allRecurringWaits = computed(() => (this.report()?.recurringWaits ?? []).map((wait, index) => ({
     ...wait,
+    waiterThreadId: wait.captureOwners?.find(capture => capture.waiterThreadId)?.waiterThreadId,
     dumpEvidence: wait.captureOwners?.flatMap(owner => owner.dumpEvidence ?? []),
     selectionId: `recurring-wait:${JSON.stringify([wait.threadName, wait.monitor, wait.topFrame, wait.parts, index])}`,
   })));
@@ -146,26 +148,30 @@ export class ReportScreen implements OnInit {
   readonly states = ['BLOCKED', 'RUNNABLE', 'WAITING', 'TIMED_WAITING', 'NEW', 'TERMINATED'];
   readonly selectedStates = signal<string[]>([]);
   readonly draftStates = signal<string[]>([]);
-  private name = '';
-  private readonly threadRequests = new Subject<{ page: number; delay: number }>();
+  readonly threadQuery = signal('');
+  readonly threadSection = viewChild<ElementRef<HTMLElement>>('threadSection');
+  readonly threadLabel = threadLabel;
+  private readonly injector = inject(Injector);
+  private readonly threadRequests = new Subject<{ page: number; delay: number; threadId?: string }>();
 
   constructor() {
     timer(0, 1000).pipe(takeUntilDestroyed()).subscribe(() => this.now.set(Date.now()));
     this.threadRequests.pipe(
-      switchMap(({ page, delay }) => {
-        const name = this.name;
+      switchMap(({ page, delay, threadId }) => {
+        const name = this.threadQuery();
         const states = this.selectedStates();
         return (delay ? timer(delay) : of(0)).pipe(
-          switchMap(() => this.api.threads(this.id, page, name, states)),
-          map(threads => ({ threads, error: '' })),
-          catchError(error => of({ threads: null, error: apiError(error, 'The thread list could not be loaded.') })),
+          switchMap(() => this.api.threads(this.id, page, name, states, threadId)),
+          map(threads => ({ threads, error: '', threadId })),
+          catchError(error => of({ threads: null, error: apiError(error, 'The thread list could not be loaded.'), threadId })),
         );
       }),
       takeUntilDestroyed(),
-    ).subscribe(({ threads, error }) => {
+    ).subscribe(({ threads, error, threadId }) => {
       this.threads.set(threads);
       this.threadsError.set(error);
       this.threadsBusy.set(false);
+      if (threadId && threads) void this.openLinkedThread(threadId, threads);
     });
   }
 
@@ -413,7 +419,7 @@ export class ReportScreen implements OnInit {
       this.searchCaptureFindings('');
       this.selectedFindings.set(new Set());
       this.selectingFindings.set(false);
-      this.name = '';
+      this.threadQuery.set('');
       this.selectedStates.set([]);
     }
     await this.refreshReport();
@@ -432,7 +438,7 @@ export class ReportScreen implements OnInit {
   }
 
   search(name: string) {
-    this.name = name;
+    this.threadQuery.set(name);
     this.loadThreads(0, 200);
   }
 
@@ -455,20 +461,49 @@ export class ReportScreen implements OnInit {
     this.loadThreads();
   }
 
-  loadThreads(page = 0, delay = 0) {
+  revealThread(threadId: string) {
+    this.threadQuery.set('');
+    this.selectedStates.set([]);
+    this.loadThreads(0, 0, threadId);
+  }
+
+  private async openLinkedThread(threadId: string, page: ThreadPage) {
+    if (!page.items.some(thread => thread.threadId === threadId)) {
+      this.threadsError.set('The linked thread could not be located. Make sure the backend is running the current build.');
+      return;
+    }
+    await this.openThread(threadId);
+    if (this.threads() !== page || !this.expandedThreads().has(threadId)) return;
+    afterNextRender(() => {
+      if (this.threads() !== page || !this.expandedThreads().has(threadId)) return;
+      const row = this.threadSection()?.nativeElement.querySelector<HTMLElement>(
+        `[data-thread-id="${CSS.escape(threadId)}"]`,
+      );
+      row?.focus({ preventScroll: true });
+      row?.scrollIntoView({ block: 'start', behavior: 'instant' });
+    }, { injector: this.injector });
+  }
+
+  loadThreads(page = 0, delay = 0, threadId?: string) {
     this.threadsBusy.set(true);
     this.threadsError.set('');
     this.threads.set(null);
     this.expandedThreads.set(new Map());
-    this.threadRequests.next({ page, delay });
+    this.threadRequests.next({ page, delay, threadId });
   }
 
-  async showThread(threadId: string) {
+  toggleThread(threadId: string) {
     const rows = new Map(this.expandedThreads());
     if (rows.delete(threadId)) {
       this.expandedThreads.set(rows);
       return;
     }
+    void this.openThread(threadId);
+  }
+
+  private async openThread(threadId: string) {
+    const rows = new Map(this.expandedThreads());
+    if (rows.has(threadId)) return;
     const pending: ExpandedThread = {};
     this.expandedThreads.set(rows.set(threadId, pending));
     let result: ExpandedThread;

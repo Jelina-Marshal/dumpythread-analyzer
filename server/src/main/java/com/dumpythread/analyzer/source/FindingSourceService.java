@@ -106,7 +106,7 @@ public class FindingSourceService {
             JavaSource file = repositoryFiles.computeIfAbsent(path, ignored -> read(selection, path, frame.filename())).orElse(null);
             if (file == null || !file.matches(frame)) continue;
             if (match != null) return Optional.empty();
-            match = new LocatedMatch(selection, new SourceMatch(thread.name(), role, path, frame.line(), selection.lineUrl(path, frame.line()),
+            match = new LocatedMatch(selection, new SourceMatch(thread.threadId(), thread.name(), role, path, frame.line(), selection.lineUrl(path, frame.line()),
                     file.excerpt(frame.line()), suggestion(kind, role, file.lines().get(frame.line() - 1)), selection.label()));
         }
         return Optional.ofNullable(match);
@@ -145,6 +145,6 @@ public class FindingSourceService {
 
     public record SourceReport(String source, boolean sample, List<SourceMatch> matches) {}
 
-    public record SourceMatch(String threadName, String role, String path, int line, String url,
+    public record SourceMatch(String threadId, String threadName, String role, String path, int line, String url,
                               List<SourceLine> excerpt, String suggestion, String source) {}
 }

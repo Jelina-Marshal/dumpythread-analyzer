@@ -4,8 +4,10 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.Arrays;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.UUID;
 import java.util.stream.Stream;
 
@@ -82,7 +84,19 @@ public class AnalysisReadController {
                 "Deadlock findings require an explicit JVM summary or a cycle in captured monitor waits and ownership.");
         return new ReportSummary(report.analysisId(), "COMPLETE", report.expiresAt(), report.receipts(),
                 (int) threadsIn(report).count(), report.findings(), limitations, report.duplicatesSkipped(),
-                report.recurringWaits());
+                report.recurringWaits(), assignedThreadNames(report));
+    }
+
+    private static Map<String, String> assignedThreadNames(AnalysisReport report) {
+        Map<String, Integer> counts = new HashMap<>();
+        Map<String, String> names = new HashMap<>();
+        threadsIn(report).filter(thread -> thread.name().isBlank()).forEach(thread -> {
+            String state = thread.state();
+            String reason = state == null || state.isBlank() ? "" :
+                    state.toLowerCase(Locale.ROOT).replace('_', ' ') + " ";
+            names.put(thread.threadId(), reason + "thread-" + counts.merge(reason, 1, Integer::sum));
+        });
+        return names;
     }
 
     @PostMapping(path = "/extend-expiry", consumes = MediaType.APPLICATION_JSON_VALUE)
@@ -95,13 +109,17 @@ public class AnalysisReadController {
                                               @RequestParam(defaultValue = "0") int page,
                                               @RequestParam(defaultValue = "50") int size,
                                               @RequestParam(defaultValue = "") String name,
-                                              @RequestParam(defaultValue = "") String state) {
+                                              @RequestParam(defaultValue = "") String state,
+                                              @RequestParam(required = false) String revealThreadId) {
         validatePage(page, size);
         String searchName = name.strip().toLowerCase(Locale.ROOT);
         List<String> searchStates = Arrays.stream(state.split(",")).map(String::strip)
                 .filter(value -> !value.isEmpty()).toList();
         List<ThreadDetails> matches = threadsIn(reports.get(analysisId))
                 .filter(thread -> matches(thread, searchName, searchStates)).toList();
+        if (revealThreadId != null) {
+            page = pageContaining(matches, revealThreadId, size);
+        }
         int first = (int) Math.min((long) page * size, matches.size());
         List<ThreadSummary> items = matches.subList(first, Math.min(first + size, matches.size()))
                 .stream().map(ThreadSummary::from).toList();
@@ -122,6 +140,13 @@ public class AnalysisReadController {
                 .filter(item -> item.findingId().equals(findingId)).findFirst()
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Finding not found."));
         return privateResponse(suggestions.suggest(finding));
+    }
+
+    private static int pageContaining(List<ThreadDetails> matches, String threadId, int size) {
+        for (int index = 0; index < matches.size(); index++) {
+            if (matches.get(index).threadId().equals(threadId)) return index / size;
+        }
+        throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Thread not found.");
     }
 
     private static void validatePage(int page, int size) {
@@ -146,7 +171,8 @@ public class AnalysisReadController {
 
     public record ReportSummary(UUID analysisId, String status, Instant expiresAt, List<DumpReceipt> dumps,
                                 int threadCount, List<Finding> findings, List<String> limitations,
-                                int duplicatesSkipped, List<RecurringWait> recurringWaits) {}
+                                int duplicatesSkipped, List<RecurringWait> recurringWaits,
+                                Map<String, String> assignedThreadNames) {}
 
     public record ThreadPage(int page, int size, int total, List<ThreadSummary> items) {}
 

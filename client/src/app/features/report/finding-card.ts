@@ -4,6 +4,7 @@ import { firstValueFrom } from 'rxjs';
 import { AnalysisApi, apiError, Finding, FindingSource, SourceConnection, Suggestion } from '../../api/analysis-api';
 import { FindingPromptDraft, FindingPrompts, findingTitle, singleFindingPrompt } from './finding-prompts';
 import { DumpEvidence } from './dump-evidence';
+import { ThreadName } from './thread-name';
 
 interface SourcePreview {
   connection: SourceConnection;
@@ -13,7 +14,7 @@ interface SourcePreview {
 
 @Component({
   selector: 'app-finding-card',
-  imports: [DumpEvidence],
+  imports: [DumpEvidence, ThreadName],
   templateUrl: './finding-card.html',
 })
 export class FindingCard {
@@ -24,6 +25,8 @@ export class FindingCard {
   readonly sourceConnection = input<SourceConnection | null>(null);
   readonly selectable = input(false);
   readonly selected = input(false);
+  readonly assignedNames = input<Record<string, string>>();
+  readonly threadSelected = output<string>();
   readonly selectionChanged = output<boolean>();
   readonly draft = input<FindingPromptDraft>();
   readonly draftChanged = output<FindingPromptDraft | null>();

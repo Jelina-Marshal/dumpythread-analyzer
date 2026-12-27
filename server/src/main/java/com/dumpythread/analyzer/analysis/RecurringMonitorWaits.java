@@ -41,10 +41,10 @@ final class RecurringMonitorWaits {
             MonitorWait wait = finding.monitorWaits().getFirst();
             WaitSignature signature = new WaitSignature(thread.runtimeThreadId(), thread.name(),
                     wait.monitor(), thread.stack().getFirst());
-            CaptureOwner owner = new CaptureOwner(finding.part(), wait.ownerThreadId(), wait.ownerName(), finding.dumpEvidence());
+            CaptureOwner owner = new CaptureOwner(finding.part(), wait.ownerThreadId(), wait.ownerName(),
+                    finding.dumpEvidence(), wait.waiterThreadId());
             captures.computeIfAbsent(signature, ignored -> new TreeMap<>()).merge(finding.part(), owner,
-                    (first, second) -> Objects.equals(first.ownerThreadId(), second.ownerThreadId()) ? first
-                            : new CaptureOwner(finding.part(), null, null, List.of()));
+                    RecurringMonitorWaits::mergeCapture);
         }
         List<RecurringWait> matches = new ArrayList<>();
         captures.forEach((signature, owners) -> {
@@ -55,6 +55,14 @@ final class RecurringMonitorWaits {
         });
         matches.sort(Comparator.comparingInt((RecurringWait match) -> match.parts().size()).reversed());
         return List.copyOf(matches);
+    }
+
+    private static CaptureOwner mergeCapture(CaptureOwner first, CaptureOwner second) {
+        String waiter = Objects.equals(first.waiterThreadId(), second.waiterThreadId()) ? first.waiterThreadId() : null;
+        if (!Objects.equals(first.ownerThreadId(), second.ownerThreadId())) {
+            return new CaptureOwner(first.part(), null, null, List.of(), waiter);
+        }
+        return new CaptureOwner(first.part(), first.ownerThreadId(), first.ownerName(), first.dumpEvidence(), waiter);
     }
 
     private record WaitSignature(String runtimeThreadId, String threadName, String monitor, String topFrame) {}

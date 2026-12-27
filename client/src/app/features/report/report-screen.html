@@ -121,12 +121,16 @@
           @for (wait of (selectingFindings() ? recurringWaits() : recurringWaits().slice(0, 5)); track wait.selectionId) {
             <article class="finding-card" [class.finding-selected]="selectingFindings() && selectedFindings().has(wait.selectionId)">
               <div class="finding-label">
+                @let assignedName = wait.waiterThreadId ? data.assignedThreadNames?.[wait.waiterThreadId] : undefined;
                 @if (selectingFindings()) {
                   <input #includeWait class="finding-checkbox" type="checkbox" [checked]="selectedFindings().has(wait.selectionId)"
-                         [attr.aria-label]="'Include recurring monitor wait for ' + (wait.threadName || 'unnamed thread')"
+                         [attr.aria-label]="'Include recurring monitor wait for ' + threadLabel(wait.threadName, assignedName)"
                          (change)="selectFinding(wait.selectionId, includeWait.checked)" />
                 }
-                <h4>{{ wait.threadName || 'Unnamed thread' }}</h4>
+                <h4>
+                  <app-thread-name [name]="wait.threadName" [threadId]="wait.waiterThreadId"
+                    [assignedNames]="data.assignedThreadNames" (threadSelected)="revealThread($event)" />
+                </h4>
               </div>
               <p>Waited to acquire <code>{{ wait.monitor }}</code>
                 in {{ wait.parts.length }} of {{ data.dumps.length }} analyzed captures
@@ -137,8 +141,13 @@
                   @for (owner of wait.captureOwners; track owner.part) {
                     <li>
                       <strong class="recurring-wait-label">Dump {{ owner.part }}</strong>
+                      @if (owner.waiterThreadId) {
+                        <app-thread-name [name]="wait.threadName" [threadId]="owner.waiterThreadId"
+                          [assignedNames]="data.assignedThreadNames" (threadSelected)="revealThread($event)" /> waited.
+                      }
                       @if (owner.ownerThreadId) {
-                        Held by {{ owner.ownerName || 'an unnamed thread' }}.
+                        Held by <app-thread-name [name]="owner.ownerName" [threadId]="owner.ownerThreadId"
+                          [assignedNames]="data.assignedThreadNames" (threadSelected)="revealThread($event)" />.
                       } @else {
                         Lock owner unavailable.
                       }
@@ -215,12 +224,12 @@
       </section>
     }
 
-    <section class="panel section-panel">
+    <section #threadSection class="panel section-panel">
       <h2 data-tour="threads">Threads</h2>
       <div class="filters">
         <label class="thread-name-filter">
           <span>Thread Name</span>
-          <input #name type="search" maxlength="200" placeholder="Search by name" (input)="search(name.value)" />
+          <input #name type="search" maxlength="200" placeholder="Search by name" [value]="threadQuery()" (input)="search(name.value)" />
         </label>
         <button class="button secondary" type="button" aria-haspopup="dialog"
                 (click)="openStateFilter(stateFilter)">
@@ -259,10 +268,10 @@
           @for (thread of page.items; track thread.threadId) {
             @let expanded = expandedThreads().get(thread.threadId);
             <li>
-              <button type="button" class="thread-row" [attr.aria-expanded]="!!expanded"
-                      (click)="showThread(thread.threadId)">
+              <button type="button" class="thread-row" [attr.data-thread-id]="thread.threadId" [attr.aria-expanded]="!!expanded"
+                      (click)="toggleThread(thread.threadId)">
                 <span class="disclosure-marker" aria-hidden="true"></span>
-                <span><strong>{{ thread.name || 'Unnamed thread' }}</strong>
+                <span><strong>{{ threadLabel(thread.name, data.assignedThreadNames?.[thread.threadId]) }}</strong>
                   <small>Dump {{ thread.part }}{{ thread.virtual ? ' · Virtual thread' : '' }}</small></span>
                 <span class="pill" [class.critical]="thread.state === 'BLOCKED'">{{ thread.state || 'State unavailable' }}</span>
               </button>
@@ -341,6 +350,7 @@
 <ng-template #reportFinding let-finding>
   @if (report(); as data) {
     <app-finding-card [analysisId]="data.analysisId" [finding]="finding" [sourceConnection]="sourceConnection()"
+                      [assignedNames]="data.assignedThreadNames" (threadSelected)="revealThread($event)"
                       [selectable]="selectingFindings()" [selected]="selectedFindings().has(finding.findingId)"
                       [draft]="findingDrafts().get(finding.findingId)"
                       (selectionChanged)="selectFinding(finding.findingId, $event)"
