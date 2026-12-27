@@ -178,6 +178,7 @@ html:has(.page-tour-dialog[open], .app-sidebar[open]) { overflow: hidden; }
 .secondary:disabled { opacity: .55; }
 .text-button { border: 0; color: light-dark(#345274, #bad4f0); background: transparent; padding: 6px; font-size: .875rem; font-weight: 650; }
 .text-button:hover:enabled { text-decoration: underline; }
+.thread-name-link { border: 0; padding: 0; background: transparent; color: light-dark(#345274, #bad4f0); font: inherit; text-decoration: underline; text-underline-offset: .15em; overflow-wrap: anywhere; }
 .error { color: var(--danger-ink); background: light-dark(#fff1ee, #402823); border: 1px solid light-dark(#efc5bd, #8b5149); border-radius: 7px; padding: 10px 12px; margin-block: 12px; }
 .tip { padding: 13px 16px; border-left: 3px solid #76a9a2; border-radius: 0 8px 8px 0; background: var(--surface-subtle); color: var(--muted); }
 .tip strong { color: var(--ink); }

@@ -51,6 +51,7 @@ export interface Report extends UploadReceipt {
   findings: Finding[];
   recurringWaits?: RecurringWait[];
   limitations: string[];
+  assignedThreadNames?: Record<string, string>;
 }
 
 interface RecurringWait {
@@ -60,6 +61,7 @@ interface RecurringWait {
   parts: number[];
   captureOwners?: {
     part: number;
+    waiterThreadId?: string | null;
     ownerThreadId: string | null;
     ownerName: string | null;
     dumpEvidence?: EvidenceExcerpt[];
@@ -107,6 +109,7 @@ export interface FindingSource {
   source: string;
   sample: boolean;
   matches: {
+    threadId?: string;
     threadName: string;
     role: string;
     path: string;
@@ -142,9 +145,9 @@ export class AnalysisApi {
     return this.http.post<Pick<Report, 'expiresAt'>>(this.url(id, 'extend-expiry'), {});
   }
 
-  threads(id: string, page: number, name: string, states: string[]) {
+  threads(id: string, page: number, name: string, states: string[], revealThreadId?: string) {
     return this.http.get<ThreadPage>(this.url(id, 'threads'), {
-      params: { page, size: 15, name, state: states.join(',') },
+      params: { page, size: 15, name, state: states.join(','), ...(revealThreadId ? { revealThreadId } : {}) },
     });
   }
 

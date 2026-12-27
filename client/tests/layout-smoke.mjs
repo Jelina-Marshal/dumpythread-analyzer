@@ -144,6 +144,8 @@ try {
   }
   const many = new FormData();
   const manyThreads = Array.from({ length: 16 }, (_, index) => runnableThread(index + 1).replace('RUNNABLE', 'BLOCKED'));
+  manyThreads[14] = manyThreads[14].replace('worker-15', '');
+  manyThreads[15] = manyThreads[15].replace('worker-16', '');
   const deadlockFooter = 'Found one Java-level deadlock:\nFound 1 deadlock.';
   many.append('dumps', new Blob([[header, ...manyThreads, deadlockFooter].join('\n\n')]), 'many.txt');
   const response = await fetch(base + '/api/analyses', { method: 'POST', body: many });
@@ -171,6 +173,19 @@ try {
     && document.querySelectorAll('.per-capture-findings .finding-card').length === 6
     && document.querySelector('.findings-pagination button:last-child').disabled`);
   assert(await evaluate("document.activeElement.matches('.findings-heading')"), 'Page navigation returns focus to the findings heading');
+  await until(`document.querySelector('.threads-pagination span')?.textContent.trim() === 'Page 1 of 2'`);
+  await evaluate(`[...document.querySelectorAll('.per-capture-findings .thread-name-link')]
+    .find(link => link.textContent.trim() === 'Unknown thread (assigned: blocked thread-2)').click()`);
+  await until(`document.querySelector('.threads-pagination span')?.textContent.trim() === 'Page 2 of 2'
+    && document.activeElement.dataset.threadId === '1-16'
+    && document.querySelector('[data-thread-id="1-16"][aria-expanded="true"] + .thread-detail pre')?.textContent.includes('Worker.java:20')`);
+  assert(await evaluate(`(() => {
+    const stack = document.querySelector('[data-thread-id="1-16"] + .thread-detail pre').getBoundingClientRect();
+    return stack.top >= 0 && stack.top < innerHeight;
+  })()`), 'The expanded stack is visible after following the thread link');
+  assert(await evaluate(`document.querySelector('[data-thread-id="1-16"]').textContent
+    .includes('Unknown thread (assigned: blocked thread-2)')`), 'Finding and thread list share the assigned name');
+  await evaluate(`document.querySelector('.threads-pagination button:first-child').click()`);
   await evaluate(`document.querySelector('.findings-pagination button:first-of-type').click()`);
   await until(`document.querySelectorAll('.per-capture-findings .finding-card').length === 10`);
   await until(`document.querySelector('.threads-pagination span')?.textContent.trim() === 'Page 1 of 2'`);
@@ -419,15 +434,22 @@ try {
   await until(`!document.querySelector('.app-sidebar').open && document.activeElement.matches('.brand-mark')`);
   assert(await evaluate(`document.querySelector('.finding-card.deadlock textarea').value.includes('User note for investigation.')`),
     'Using the sidebar preserves the active report and its draft');
-  await cdp('Page.reload');
+  await cdp('Page.reload', { ignoreCache: true });
   await until(`!!document.querySelector('.report-layout .panel') && document.documentElement.dataset.theme === 'dark'`);
   assert.equal(await panelColor(), darkPanel, 'The selected theme survives reload');
+  assert(await evaluate(`[...document.querySelectorAll('link[rel="stylesheet"]')]
+    .some(link => link.sheet && matchMedia(link.media || 'all').matches)`), 'A stylesheet is active after hard refresh');
   const originalReport = await evaluate('location.pathname');
   await openSidebar();
   await sidebarAction('Try Sample Analysis');
   await until(`location.pathname.startsWith('/reports/') && location.pathname !== ${JSON.stringify(originalReport)}
     && !document.querySelector('.app-sidebar').open && !!document.querySelector('.finding-card.deadlock')`);
   const sampleAnalysisId = await evaluate(`location.pathname.split('/').at(-1)`);
+  await evaluate(`[...document.querySelectorAll('.per-capture-findings .thread-name-link')]
+    .find(link => link.textContent.trim() === 'Unknown thread (assigned: blocked thread-1)').click()`);
+  await until(`document.querySelector('.thread-row[aria-expanded="true"]')?.textContent
+    .includes('Unknown thread (assigned: blocked thread-1)')
+    && document.querySelector('.thread-detail pre')?.textContent.includes('SampleWorker.useLock')`);
   await evaluate(`document.querySelector('.finding-card.deadlock .source-preview').click()`);
   await until(`document.querySelector('.source-origin')?.textContent.includes('Bundled Sample Source')`);
   await openSidebar();

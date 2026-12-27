@@ -23,16 +23,19 @@
     </div>
   </div>
   <p>{{ finding().evidence }}</p>
-  @if (finding().threadName && !finding().monitorWaits?.length) {
-    <p class="muted">Thread {{ finding().threadName }}</p>
+  @if (finding().threadId && !finding().monitorWaits?.length) {
+    <p class="muted">Thread <app-thread-name [name]="finding().threadName" [threadId]="finding().threadId"
+      [assignedNames]="assignedNames()" (threadSelected)="threadSelected.emit($event)" /></p>
   }
   @if (finding().monitorWaits?.length) {
     <ul class="lock-list">
       @for (wait of finding().monitorWaits; track wait.waiterThreadId) {
         <li>
-          <strong>{{ wait.waiterName }}</strong> waits to acquire <code>{{ wait.monitor }}</code>.
+          <strong><app-thread-name [name]="wait.waiterName" [threadId]="wait.waiterThreadId"
+            [assignedNames]="assignedNames()" (threadSelected)="threadSelected.emit($event)" /></strong> waits to acquire <code>{{ wait.monitor }}</code>.
           @if (wait.ownerThreadId) {
-            The monitor is held by <strong>{{ wait.ownerName || 'an unnamed thread' }}</strong>.
+            The monitor is held by <strong><app-thread-name [name]="wait.ownerName" [threadId]="wait.ownerThreadId"
+              [assignedNames]="assignedNames()" (threadSelected)="threadSelected.emit($event)" /></strong>.
             @if (wait.ownerTopFrame) { <br />Owner top frame <code>{{ wait.ownerTopFrame }}</code> }
           } @else {
             Owner unavailable in this capture.
@@ -48,7 +51,8 @@
         <p class="muted source-origin">{{ source.source }}</p>
         @for (match of source.matches; track $index) {
           <div class="source-match">
-            <h4>{{ match.role }} · {{ match.threadName || 'Unnamed thread' }}</h4>
+            <h4>{{ match.role }} · <app-thread-name [name]="match.threadName" [threadId]="match.threadId"
+              [assignedNames]="assignedNames()" (threadSelected)="threadSelected.emit($event)" /></h4>
             @if (!source.sample) { <p class="muted">{{ match.source }}</p> }
             @if (match.url) {
               <a [href]="match.url" target="_blank" rel="noopener noreferrer"><code>{{ match.path }}:{{ match.line }}</code></a>

@@ -52,6 +52,6 @@
 | --- | --- |
 | `POST /api/analyses` | Accept one or more thread dumps and optional source from the deployed build. Queue analysis and return an `analysisId`. |
 | `GET /api/analyses/{analysisId}` | Return status and, when complete, the summary, findings, evidence, and diagnostic gaps. |
-| `GET /api/analyses/{analysisId}/threads` | List threads with pagination, a case-insensitive name search, and a comma-separated `state` filter that matches any selected state. |
+| `GET /api/analyses/{analysisId}/threads` | List threads with pagination, a case-insensitive name search, and a comma-separated `state` filter. Pass `revealThreadId` to return the page containing an exact thread ID. |
 | `GET /api/analyses/{analysisId}/threads/{threadId}` | Show the full stack trace and any captured lock ownership or waits. |
 | `GET /api/analyses/{analysisId}/findings/{findingId}/suggestion` | Return an evidence-backed suggestion with class, method, and line when they map to the deployed source. Describe missing evidence where relevant. |
