@@ -1,5 +1,5 @@
 import { Injectable, inject, signal } from '@angular/core';
-import { Router } from '@angular/router';
+import { NavigationStart, Router } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 
 import { AnalysisApi } from '../../api/analysis-api';
@@ -22,13 +22,19 @@ export class NewAnalysis {
 
   private async openReport(files: File[], kind: 'upload' | 'sample') {
     if (this.submitting()) return false;
+    let navigationStarted = false;
+    const navigation = this.router.events.subscribe(event => {
+      if (event instanceof NavigationStart) navigationStarted = true;
+    });
     this.submitting.set(kind);
     try {
       const receipt = await firstValueFrom(this.api.upload(files, null));
+      if (navigationStarted) return false;
       return await this.router.navigate(['/reports', receipt.analysisId], {
         queryParams: kind === 'sample' ? { sample: 'true' } : undefined,
       });
     } finally {
+      navigation.unsubscribe();
       this.submitting.set(null);
     }
   }
